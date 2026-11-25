@@ -28,7 +28,7 @@ Register by absolute path in `~/.config/opencode/opencode.json`:
   "/path/to/apps/opencode-plugins/snooze"
 ]
 ```
-Kind: GUI (`gui-experimental`). Cmd+R for GUI. The group needs the Side tabs layout; the palette commands work in any layout.
+Kind: GUI (`gui-experimental`). Cmd+R for GUI. The group needs the Side tabs layout; the Refresh palette command works in any layout.
 
 ## Options
 | Option | Default | |
@@ -40,17 +40,19 @@ Kind: GUI (`gui-experimental`). Cmd+R for GUI. The group needs the Side tabs lay
 ```
 
 ## When OpenCode adds archive UI
-OpenCode 2.2.5 stores archived sessions but has no archive UI in its Side tabs sidebar, its menus or its palette. Its
-experimental Inbox layout has an Archived section and an Archive menu item of its own; that layout shows none of this plugin's
-groups, so it does not count. In `auto` the plugin watches for the host's own:
+OpenCode 2.4.0 has its own **Archive session** command (`session.archive`, mod+shift+s). It archives through the same
+native state, and the Archived group picks that up through the `session.archived` event, so this plugin registers no
+Archive command. OpenCode 2.2.5 stored archived sessions but had no archive UI in its Side tabs sidebar, its menus or its
+palette. Its experimental Inbox layout has an Archived section and an Archive menu item of its own; that layout shows none
+of this plugin's groups, so it does not count. In `auto` the plugin watches for the host's own:
 
 - **Menu**: a session menu (tab, header, Home row) that already has an Archive or Unarchive item. Our menu item is then left out
   of that menu.
 - **Home**: the Home row's `data-action="home-session-archive"` button.
 - **Sidebar**: an archived group inside the Side tabs sidebar (`data-slot` or `data-component` containing `archived`).
 
-A host **Archive action** (the menu item or the Home button) makes our Archive actions stand down: the Archive menu items, the
-hover Archive button (the host's close X comes back) and the Archive palette command. The snooze plugin's Snoozed row keeps its
+A host **Archive action** (the menu item or the Home button) makes our Archive actions stand down: the Archive menu items
+and the hover Archive button (the host's close X comes back). The snooze plugin's Snoozed row keeps its
 own Archive, because that is a direct native API call rather than this plugin's UI. It does not make the **Archived** group
 stand down, because the group is how you browse and restore what was archived.
 Only a host **archived group** in the sidebar does that, and then the Refresh palette command goes too. It is live: the group
@@ -67,8 +69,8 @@ Archive and Restore call the client's own `session.archive` / `session.unarchive
 ### Re-check on each OpenCode update
 - **SDK**: do `client.session.archive` / `unarchive` exist, and with which argument (the plugin assumes `{ sessionID }` and
   falls back to `update` on any error)? Does `session.list({ archived: true })` still work?
-- **Commands**: whether the host registers an archive command (its bundle has no `session.archive` id in 2.2.5). Not detectable
-  from a keybind (see above); look for the menu item or button it would come with.
+- **Commands**: the host's own `session.archive` (**Archive session**, mod+shift+s) since 2.4.0 is the only Archive command;
+  this plugin registers none. It archives the same native state, so the Archived group sees it through `session.archived`.
 - **Menus**: the label or `data-action` of the host's Archive item in the tab, header and Home row menus (`hasNativeArchive`).
 - **Sidebar**: the `data-slot` / `data-component` of an archived group in the Side tabs sidebar (`SIDEBAR_ARCHIVED`). The probe
   is scoped to `[data-slot="vertical-tabs-sidebar"]`.

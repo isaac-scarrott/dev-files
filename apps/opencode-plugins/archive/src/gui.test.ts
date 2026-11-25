@@ -9,6 +9,14 @@ const labelsOf = (menu: Element) => [...menu.querySelectorAll('[role="menuitem"]
 const HOST_MENU = (cls: string, labels: string[]) => `<div role="menu" data-component="menu-v2-content" data-appearance="compact" class="${cls}">${labels.map((l) => l === "-" ? '<div data-slot="menu-v2-separator"></div>' : `<div role="menuitem" tabindex="-1" data-component="menu-v2-item"><span data-slot="menu-v2-item-content">${l}</span></div>`).join("")}</div>`
 const mount = (f: { doc: Document }, html: string) => { const portal = f.doc.createElement("div"); portal.innerHTML = html; f.doc.body.append(portal); return portal.firstElementChild as HTMLElement }
 const HEADER = ["Rename", "Export…", "-", "Delete…"]
+// The host owns the Archive command now (session.archive), so tests archive through the session header menu.
+const archiveFromHeaderMenu = async (f: ReturnType<typeof fixture>) => {
+  const menu = mount(f, HOST_MENU("session-options-menu", HEADER))
+  await f.flush()
+  click(menu.querySelectorAll("[data-sa-menu]")[0])
+  await new Promise((r) => setTimeout(r, 5))
+  await f.flush()
+}
 const NATIVE_MENU = `<div role="menu" data-component="menu-v2-content" data-appearance="compact"><div role="menuitem" tabindex="-1" data-component="menu-v2-item"><span data-slot="menu-v2-item-content">Rename</span></div><div role="menuitem" tabindex="-1" data-component="menu-v2-item"><span data-slot="menu-v2-item-content">Close tab</span></div><div data-slot="menu-v2-separator"></div><div role="menuitem" tabindex="-1" data-component="menu-v2-item" data-variant="critical"><span data-slot="menu-v2-item-content">Delete session…</span></div></div>`
 // The live menu has no aria-labelledby; the contextmenu event on the tab is the only link.
 function openNativeMenu(f: { doc: Document }, target: Element = f.doc.querySelector("[data-tab-key] [data-slot='tab-title']")!) {
@@ -141,10 +149,10 @@ test("archive failure keeps tabs; confirmed archive count and restore use native
   const f = fixture(plugin)
   try {
     f.start(); f.setServers(["server"]); await f.flush(); f.openArchive(); await f.flush()
-    f.fail(true); await f.commands.get("archive")!.run()
+    f.fail(true); await archiveFromHeaderMenu(f)
     assert.equal(f.calls.closed.length, 0)
     assert.match(f.calls.toasts.at(-1).description, /denied/)
-    f.fail(false); await f.commands.get("archive")!.run(); await f.flush()
+    f.fail(false); await archiveFromHeaderMenu(f)
     assert.match(f.doc.body.textContent, /Archived(?![\d—+])/)
     const restore = f.doc.querySelector<HTMLButtonElement>('button[aria-label="Restore Session"]')!
     restore.click(); await f.flush()
@@ -208,7 +216,7 @@ test("archiving closes the tab at that moment; Restore is the only unarchive and
   try {
     f.setServers(["server"]); f.start(); await f.flush()
     f.openArchive(); await f.flush()
-    await f.commands.get("archive")!.run(); await f.flush()
+    await archiveFromHeaderMenu(f)
     assert.deepEqual(f.calls.updates, [{ sessionID: "s", archived: true }])
     assert.deepEqual(f.calls.closed, ["tab"])
     click(f.doc.querySelector('[data-sa-row] button[data-icon="outline-undo"]')); await f.flush()
@@ -311,20 +319,19 @@ test("archive guard: on 2.2.5 (no host archive UI) auto reads none and every Arc
     f.setServers(["server"]); f.start(); await f.flush()
     assert.equal(sidebarRoot(f).dataset.saArchive, "ours")
     assert.equal(archivedSection(f).hidden, false)
-    assert.equal((f.commands.get("archive") as any).enabled, true)
+    assert.equal(f.commands.get("archive"), undefined, "the host owns the Archive command")
     assert.equal(f.doc.querySelectorAll('[data-sa-actions="tab"]').length, 1)
     const menu = mount(f, HOST_MENU("session-options-menu", HEADER)); await f.flush()
     assert.deepEqual([...menu.children].map((c) => c.getAttribute("data-slot") === "menu-v2-separator" ? "-" : c.textContent), ["Rename", "Export…", "Archive", "-", "Delete…"])
   } finally { await f.close() }
 })
 
-test("archive guard: a host archived group stands our Archived group, Archive command, tab button and menu item down", async () => {
+test("archive guard: a host archived group stands our Archived group, tab button and menu item down", async () => {
   const f = fixture(plugin, [], [], { host: HOST_ARCHIVED_GROUP })
   try {
     f.setServers(["server"]); f.start(); await f.flush()
     assert.equal(sidebarRoot(f).dataset.saArchive, "theirs")
     assert.equal(archivedSection(f).hidden, true)
-    assert.equal((f.commands.get("archive") as any).enabled, false)
     assert.equal((f.commands.get("refresh") as any).enabled, false)
     assert.equal(f.doc.querySelectorAll("[data-sa-actions]").length, 0, "the host's own close control is back")
     const menu = mount(f, HOST_MENU("session-options-menu", HEADER)); await f.flush()
@@ -346,17 +353,17 @@ test("archive guard: a keybind for session.archive (a stale entry in the host's 
   try {
     bound.setServers(["server"]); bound.start(); await bound.flush()
     assert.equal(sidebarRoot(bound).dataset.saArchive, "ours"); assert.equal(sidebarRoot(bound).dataset.saStanddown, undefined)
-    assert.equal(archivedSection(bound).hidden, false); assert.equal((bound.commands.get("archive") as any).enabled, true)
+    assert.equal(archivedSection(bound).hidden, false)
   } finally { await bound.close() }
   const ours = fixture(plugin, [], [], { bound: ["session.archive"], host: HOST_ARCHIVED_GROUP, options: { archive: "ours" } })
   try {
     ours.setServers(["server"]); ours.start(); await ours.flush()
-    assert.equal(sidebarRoot(ours).dataset.saArchive, "ours"); assert.equal(archivedSection(ours).hidden, false); assert.equal((ours.commands.get("archive") as any).enabled, true)
+    assert.equal(sidebarRoot(ours).dataset.saArchive, "ours"); assert.equal(archivedSection(ours).hidden, false)
   } finally { await ours.close() }
   const theirs = fixture(plugin, [], [], { options: { archive: "theirs" } })
   try {
     theirs.setServers(["server"]); theirs.start(); await theirs.flush()
-    assert.equal(sidebarRoot(theirs).dataset.saArchive, "theirs"); assert.equal(archivedSection(theirs).hidden, true); assert.equal((theirs.commands.get("archive") as any).enabled, false)
+    assert.equal(sidebarRoot(theirs).dataset.saArchive, "theirs"); assert.equal(archivedSection(theirs).hidden, true)
   } finally { await theirs.close() }
 })
 
@@ -382,7 +389,7 @@ test("archive guard: archived sessions show in tabs while the host owns archive 
     f.archived(true); f.setServers(["server"]); f.start(); await f.flush()
     assert.equal(f.doc.querySelector("[data-sa-archived-tab]"), null)
     assert.equal(sidebarRoot(f).dataset.saStanddown, "sidebar")
-    assert.equal((f.commands.get("archive") as any).enabled, false); assert.equal((f.commands.get("refresh") as any).enabled, false)
+    assert.equal((f.commands.get("refresh") as any).enabled, false)
   } finally { await f.close() }
 })
 
@@ -390,7 +397,7 @@ test("archive guard: the host's dedicated archive call is used when the client h
   const f = fixture(plugin, [], [], { dedicated: true })
   try {
     f.setServers(["server"]); f.start(); await f.flush()
-    await f.commands.get("archive")!.run(); await f.flush()
+    await archiveFromHeaderMenu(f)
     assert.deepEqual(f.calls.dedicated, [["archive", { sessionID: "s" }]])
     assert.deepEqual(f.calls.updates, [])
   } finally { await f.close() }

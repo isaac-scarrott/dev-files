@@ -11,7 +11,7 @@ nothing is invented.
 Two features, two plugins (`snooze`, `archive`), one shared library (`session-ui`). The split is by ownership of state:
 snooze owns device-local deadlines, archive owns the native archive state. Each works installed alone.
 
-What lives here: the Archived group and its paging, the Archive/Refresh palette commands, the tab-row Archive button (in
+What lives here: the Archived group and its paging, the Refresh palette command, the tab-row Archive button (in
 place of the close X), the Archive menu item in session menus, the stand-down guard, and unarchive-on-send. What stays in
 `snooze`: the Snoozed group, the Snooze submenu, the woke clock and the palette's `Delete session…` (one registration only, so
 both plugins never list it twice). The shared native archive write is `setArchived` in `session-ui`.
@@ -65,8 +65,8 @@ reactive decisions, `groupDown()` and `actionsDown()`.
   `ours` neither.
 - **What `groupDown` stands down**: the Archived group (kept mounted and `hidden`, so no flicker and no rebuild; nothing
   fetched while down; it refills when it returns), the Refresh palette command, and the hiding and sweeping of archived
-  sessions' tabs. **What `actionsDown` stands down**: our Archive item in the tab, header and Home row menus, the hover Archive
-  button (the host's close X returns), the Archive palette command.
+  sessions' tabs. **What `actionsDown` stands down**: our Archive item in the tab, header and Home row menus, and the
+  hover Archive button (the host's close X returns).
 - **Detection (auto)**: three signals — a session menu we extend that already has an Archive/Unarchive item (by
   `data-action`/`data-slot`/`data-value` containing `archive`, or the whole label); a non-ours `data-slot`/`data-component`
   containing `archived` inside `[data-slot="vertical-tabs-sidebar"]`; Home's `[data-action="home-session-archive"]`. The menu
@@ -76,7 +76,9 @@ reactive decisions, `groupDown()` and `actionsDown()`.
 - **No keybind signal.** `ctx.keybinds.keybind(id)` answers from the registered command, else from the host's persisted
   `command.catalog.v1`, which keeps commands of older builds: an install that once ran a build with `session.archive` keeps
   answering "mod+shift+backspace", though 2.2.5 registers no such command. Reproduced in the harness by adding that catalog
-  entry. A host that really adds an archive command also adds a menu item, button or group, which are read directly.
+  entry. OpenCode 2.4.0 registers `session.archive` (**Archive session**, mod+shift+s) with no menu item, button or group of
+  its own: the command is the one thing the guard cannot see, so this plugin registers no Archive command and the palette
+  lists the host's once.
 - **Not a trigger**: the experimental Inbox layout (`sidebar-inbox`) has its own Archived section and Archive items, and
   archives through `session.update({ archived })`. It is another layout: our groups and tab buttons do not exist there.
 - **API preference**: `writeArchived` calls `client.session.archive`/`unarchive` with `{ sessionID }` when the client has them,
@@ -86,7 +88,8 @@ Evidence:
 - 2.2.5 sources (extracted from the installed app's source maps): the client declares `session.update({ archived })`,
   `session.list({ archived })` and the events `session.archived`/`session.unarchived`, and no `session.archive`/`unarchive`
   method. Home's row Archive button is compiled out (`SHOW_HOME_SESSION_ARCHIVE = false`). No registered command id contains
-  `archive`. The Side tabs sidebar has no archived group; the Inbox layout does.
+  `archive`. OpenCode 2.4.0 adds `session.archive` (**Archive session**, mod+shift+s); this plugin registers no Archive command,
+  so the palette lists it once. The Side tabs sidebar has no archived group; the Inbox layout does.
 - Upstream requests that would add the UI: #60581, #59220, #60867.
 - Harness (private root, 2.2.5, Side tabs): `data-sa-archive="ours"` with Snoozed and Archived groups, no host marker, no Home
   archive button (Home rows present), the real tab menu `Rename, Close tab, Snooze, Archive, Delete session…`; with

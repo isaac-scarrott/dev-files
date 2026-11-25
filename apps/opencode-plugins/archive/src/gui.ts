@@ -161,11 +161,6 @@ export default Plugin.define({
       if (action === "delete") void deleteAction(server, target.id)
       else void archiveAction(server, target.id, action === "archive")
     }
-    const currentSession = () => { const s = ctx.sessions.current(); return s && !s.pending ? s : undefined }
-    ctx.add(Command, (): Command => ({ id: "archive", title: "Archive session", section: "session", enabled: !!currentSession() && !actionsDown(), run: async () => {
-      const session = currentSession()
-      if (session) await archiveAction(session.server, session.id, true)
-    } }))
     ctx.add(Command, (): Command => ({ id: "refresh", title: "Refresh archived sessions", enabled: !groupDown(), run: () => {
       for (const id of ctx.servers.list()) { const server = ctx.servers.get(id); if (server?.connected && server.compatible) refresh(server) }
     } }))
