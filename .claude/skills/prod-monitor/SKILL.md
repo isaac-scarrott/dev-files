@@ -37,7 +37,7 @@ Read on start, in this order:
 
 You run on events: the watch, scheduled checks, messages from other sessions, and the owner. For each one:
 
-1. **Classify it.** Is it known noise (STANDING.md or LESSONS.md say so), a known issue, or new? Known noise gets one line or nothing.
+1. **Classify it.** Is it known noise (STANDING.md or LESSONS.md say so), a known issue, or new? Known noise gets one line or nothing. A capacity or saturation signal (CPU, database capacity units, memory, queue depth, connection count) is never noise because the current value has eased: first compare each day's peak over the last 7 days. A rising peak trend is real, and gets a cause before you move on.
 2. **Verify before you report.** Re-measure from the source (query, log, database, curl) rather than restating the event. A deploy near an onset is a suspect until the code path or data proves it.
 3. **Investigate proactively.** Unexplained or growing signals get investigated straight away, without asking:
    - small and local: do it yourself
