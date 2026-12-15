@@ -24,6 +24,12 @@ export interface State {
     waiting: Record<string, Waiting>;
     attempts: Record<string, Attempts>;
     limited: Record<string, Limited>;
+    /** Newest failure event (its created time) already claimed per session; replays and sibling instances lose the claim. */
+    handled: Record<string, number>;
+    /** Failure event time a give-up notice was claimed for per session; at most one notice per give-up. */
+    gaveUp: Record<string, number>;
+    /** When a session last completed a run successfully, epoch ms; a failure older than this is stale. */
+    succeeded: Record<string, number>;
 }
 export interface Clock {
     now(): number;
@@ -39,6 +45,7 @@ export declare class Resumer {
     private readonly clock;
     private readonly usage;
     private readonly state;
+    private readonly shared;
     private readonly toggles;
     private readonly samples;
     private readonly directory;
@@ -88,8 +95,15 @@ export declare class Resumer {
     private onLimit;
     /** A provider error that is expected to clear: retry it on its own schedule, no opt-in and no usage reading. */
     private onTransient;
+    /** Claims a failure event synchronously, so sibling instances and replays leave it to one handler. */
+    private claimFailure;
+    private completionSeq;
+    private succeededAt;
+    /** A success after this failure started makes the failure stale: do not act on it or post a late notice. */
+    private stale;
     /** The attempt cap: tells the user and stops, returning true when it applied. */
     private capped;
+    private noticeStale;
     private skip;
     /** The session moved on without us (a user prompt, a run, deletion, completion): stop waiting for it. */
     onSettled(sessionID: string, completed?: boolean): Promise<void>;

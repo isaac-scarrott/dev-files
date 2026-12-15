@@ -3,6 +3,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { test } from "node:test"
+import { resetShared } from "./registry.js"
 import plugin from "./server.js"
 import { fake } from "../../test-utils/fake.js"
 
@@ -77,6 +78,7 @@ const free = { five_hour: { utilization: 10, resets_at: new Date(Date.now() + 5 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 test("wiring: toggle over rpc, session.created seeding, a limit failure, resume only when on, subagents never", async () => {
+  resetShared()
   const dir = await mkdtemp(path.join(os.tmpdir(), "usage-resume-server-"))
   await writeFile(path.join(dir, "claude-a.json"), JSON.stringify({ access_token: "tok-a" }))
   const realFetch = globalThis.fetch
@@ -150,6 +152,7 @@ test("wiring: toggle over rpc, session.created seeding, a limit failure, resume 
 })
 
 test("the pill state: limited only while stopped at a limit, opt in while limited, cleared when the session moves on", async () => {
+  resetShared()
   const dir = await mkdtemp(path.join(os.tmpdir(), "usage-resume-pill-"))
   await writeFile(path.join(dir, "claude-a.json"), JSON.stringify({ access_token: "tok-a" }))
   const realFetch = globalThis.fetch

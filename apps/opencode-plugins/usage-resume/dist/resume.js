@@ -1,6 +1,7 @@
 import { detectProviderCooldown, detectTransientFailure, detectUsageLimit } from "./detect.js";
 import { decide, decideTransient } from "./plan.js";
 import { LIMIT_LIKE, oneLine } from "./diag.js";
+import { acquire } from "./registry.js";
 import { availability } from "./usage.js";
 const limitedKey = (sessionID) => `limited/${sessionID}`;
 const MAX_ANNOUNCEMENTS = 3;
@@ -8,7 +9,7 @@ const REANNOUNCE_MS = 5 * 60_000;
 // A run that started this long after the failure was recorded was started by someone else.
 const TOUCH_SLACK_MS = 2_000;
 export function emptyState() {
-    return { waiting: {}, attempts: {}, limited: {} };
+    return { waiting: {}, attempts: {}, limited: {}, handled: {}, gaveUp: {}, succeeded: {} };
 }
 /** One state key per project location: the server runs one plugin instance per location over one shared storage. */
 export function stateKey(directory) {
@@ -30,6 +31,7 @@ export class Resumer {
     clock;
     usage;
     state;
+    shared;
     toggles;
     samples;
     directory;
@@ -43,12 +45,13 @@ export class Resumer {
      * the limit itself, a resume that moved, and giving up. The timeline notices stay the record in the session.
      */
     notify = () => { };
-    constructor(host, options, clock, usage, state, toggles, samples, directory, key, log) {
+    constructor(host, options, clock, usage, state, shared, toggles, samples, directory, key, log) {
         this.host = host;
         this.options = options;
         this.clock = clock;
         this.usage = usage;
         this.state = state;
+        this.shared = shared;
         this.toggles = toggles;
         this.samples = samples;
         this.directory = directory;
@@ -59,9 +62,8 @@ export class Resumer {
     /** The project location this instance serves; it acts only on sessions that live there. */
     directory, log = () => { }) {
         const key = stateKey(directory);
-        const stored = (await host.storage.get(key).catch(() => undefined));
-        const state = { ...emptyState(), ...stored };
-        return new Resumer(host, options, clock, usage, state, toggles, samples, directory, key, log);
+        const { shared, state } = await acquire(key, emptyState, async () => (await host.storage.get(key).catch(() => undefined)));
+        return new Resumer(host, options, clock, usage, state, shared, toggles, samples, directory, key, log);
     }
     /** Session IDs currently waiting, for tests and diagnostics. */
     waiting() {
@@ -125,10 +127,16 @@ export class Resumer {
     async onFailed(sessionID, error, at) {
         if (!error)
             return;
+        const seq = this.completionSeq(sessionID);
         const info = await this.host.session.get({ sessionID }).catch(() => undefined);
         // Every location's instance hears every session's events; only the one serving the session's location acts.
         if (info && info.location.directory !== this.directory)
             return;
+        // Claim the event before acting: a sibling instance or a replay of the same failure must leave it to one handler.
+        if (!this.claimFailure(sessionID, at)) {
+            this.log(`${sessionID}: skip: failure event at ${new Date(at).toISOString()} already handled`);
+            return;
+        }
         this.log(`${sessionID}: run failed type=${error.type ?? "?"} status=${error.status ?? "-"} message="${oneLine(error.message)}"`);
         // A usage wall first: a 429 that carries a limit is not transient, and neither is a cooldown.
         const limit = detectUsageLimit(error, at) ?? detectProviderCooldown(error);
@@ -146,13 +154,18 @@ export class Resumer {
             return this.skip(sessionID, "archived");
         if (info.parentID !== undefined)
             return this.skip(sessionID, "subagent");
+        if (this.stale(sessionID, at, seq)) {
+            this.log(`${sessionID}: not resuming: session completed after the failure`);
+            await this.save();
+            return;
+        }
         if (limit)
-            return this.onLimit(sessionID, info, error, limit, at);
+            return this.onLimit(sessionID, info, error, limit, at, seq);
         if (transient)
-            return this.onTransient(sessionID, transient, at);
+            return this.onTransient(sessionID, transient, at, seq);
     }
     /** A usage limit: record it for the pill, then wait only if this session opted in. */
-    async onLimit(sessionID, info, error, limit, at) {
+    async onLimit(sessionID, info, error, limit, at, seq) {
         this.log(`${sessionID}: usage limit detected kind=${limit.kind ?? "unknown"} resetsAt=${limit.resetsAt ? new Date(limit.resetsAt).toISOString() : "not stated"}`);
         await this.samples.saveFirst("limit-error", error);
         await this.markLimited(sessionID, limit, at);
@@ -161,34 +174,100 @@ export class Resumer {
             this.tell(sessionID, "error", "Usage limit reached", "limit", "Auto-resume is off for this session.");
             return this.skip(sessionID, toggle.why);
         }
-        if (await this.capped(sessionID, "Usage limit reached again"))
+        if (await this.capped(sessionID, "Usage limit reached again", at, seq))
             return;
+        if (this.stale(sessionID, at, seq))
+            return this.skip(sessionID, "session completed after the failure");
         await this.register(sessionID, limit, at);
     }
     /** A provider error that is expected to clear: retry it on its own schedule, no opt-in and no usage reading. */
-    async onTransient(sessionID, transient, at) {
+    async onTransient(sessionID, transient, at, seq) {
         this.log(`${sessionID}: transient provider error (${transient.reason}); retrying automatically`);
-        if (await this.capped(sessionID, "Provider error again"))
+        if (await this.capped(sessionID, "Provider error again", at, seq))
             return;
+        if (this.stale(sessionID, at, seq))
+            return this.skip(sessionID, "session completed after the failure");
         await this.registerTransient(sessionID, at, this.state.attempts[sessionID]?.count ?? 0);
     }
+    /** Claims a failure event synchronously, so sibling instances and replays leave it to one handler. */
+    claimFailure(sessionID, at) {
+        const seen = this.state.handled[sessionID];
+        if (seen !== undefined && at <= seen)
+            return false;
+        this.state.handled[sessionID] = at;
+        return true;
+    }
+    completionSeq(sessionID) {
+        return this.shared.completions.get(sessionID)?.seq ?? 0;
+    }
+    succeededAt(sessionID) {
+        const completed = this.shared.completions.get(sessionID);
+        const stored = this.state.succeeded[sessionID];
+        if (completed === undefined)
+            return stored;
+        if (stored === undefined)
+            return completed.at;
+        return Math.max(completed.at, stored);
+    }
+    /** A success after this failure started makes the failure stale: do not act on it or post a late notice. */
+    stale(sessionID, at, seq) {
+        if (this.completionSeq(sessionID) !== seq)
+            return true;
+        const done = this.succeededAt(sessionID);
+        return done !== undefined && at < done;
+    }
     /** The attempt cap: tells the user and stops, returning true when it applied. */
-    async capped(sessionID, again) {
+    async capped(sessionID, again, at, seq) {
         const attempts = this.state.attempts[sessionID];
         if (!attempts || attempts.count < this.options.maxAttempts)
             return false;
         this.log(`${sessionID}: skip: attempt cap reached (${attempts.count}/${this.options.maxAttempts} resumes)`);
+        delete this.state.waiting[sessionID];
+        const prior = this.state.gaveUp[sessionID];
+        if (prior !== undefined && at <= prior) {
+            this.log(`${sessionID}: give-up notice already sent for this failure`);
+            await this.save();
+            return true;
+        }
+        if (this.noticeStale(sessionID, at, seq)) {
+            this.log(`${sessionID}: not sending give-up notice: session completed after the failure`);
+            await this.save();
+            return true;
+        }
+        // Claim the notice before sending, and persist the claim: a sibling instance, a replay or a restart cannot send it again.
+        this.state.gaveUp[sessionID] = at;
+        await this.save();
+        if (this.noticeStale(sessionID, at, seq)) {
+            this.log(`${sessionID}: not sending give-up notice: session completed after the failure`);
+            return true;
+        }
         this.tell(sessionID, "error", `${again}, not resuming`, "giveup", `Stopped after ${attempts.count} automatic resumes.`);
         await this.notice(sessionID, `${again} after ${attempts.count} automatic resumes. Not resuming automatically.`);
-        delete this.state.waiting[sessionID];
-        await this.save();
         return true;
+    }
+    noticeStale(sessionID, at, seq) {
+        if (this.stale(sessionID, at, seq))
+            return true;
+        const done = this.succeededAt(sessionID);
+        return done !== undefined && at <= done;
     }
     skip(sessionID, reason) {
         this.log(`${sessionID}: not resuming: ${reason}`);
     }
     /** The session moved on without us (a user prompt, a run, deletion, completion): stop waiting for it. */
     async onSettled(sessionID, completed = false) {
+        const now = this.clock.now();
+        const known = completed && (this.state.waiting[sessionID] !== undefined ||
+            this.state.limited[sessionID] !== undefined ||
+            this.state.attempts[sessionID] !== undefined ||
+            this.state.handled[sessionID] !== undefined ||
+            this.state.gaveUp[sessionID] !== undefined ||
+            this.state.succeeded[sessionID] !== undefined);
+        if (completed) {
+            // Bump the sequence even for sessions this state has not seen yet: a failure already being handled must go stale.
+            const prior = this.shared.completions.get(sessionID);
+            this.shared.completions.set(sessionID, { at: now, seq: (prior?.seq ?? 0) + 1 });
+        }
         let changed = false;
         if (this.state.waiting[sessionID]) {
             delete this.state.waiting[sessionID];
@@ -201,6 +280,10 @@ export class Resumer {
         }
         if (completed && this.state.attempts[sessionID]) {
             delete this.state.attempts[sessionID];
+            changed = true;
+        }
+        if (known && this.state.succeeded[sessionID] !== now) {
+            this.state.succeeded[sessionID] = now;
             changed = true;
         }
         if (changed) {

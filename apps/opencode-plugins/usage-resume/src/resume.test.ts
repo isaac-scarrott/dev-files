@@ -7,7 +7,8 @@ import { detectProviderCooldown, detectTransientFailure, detectUsageLimit } from
 import { DEFAULTS, parseOptions, type Options } from "./options.js"
 import { createLog, Samples } from "./diag.js"
 import { acquireUsage, createUsageSource } from "./hub.js"
-import { Resumer, type Clock, type Host } from "./resume.js"
+import { resetShared } from "./registry.js"
+import { emptyState, Resumer, stateKey, type Clock, type Host } from "./resume.js"
 import type { Outgoing } from "./notify.js"
 import { normalize } from "../../native-ui/src/notify-contract.js"
 import { Toggles } from "./toggles.js"
@@ -47,6 +48,7 @@ interface Env {
 }
 
 async function env(accounts: Record<string, Body | number>, overrides: Partial<Options> = {}): Promise<Env> {
+  resetShared()
   const authDir = await mkdtemp(path.join(os.tmpdir(), "usage-resume-"))
   const usage = new Map(Object.entries(accounts))
   for (const name of Object.keys(accounts)) {
@@ -855,4 +857,76 @@ test("a failing notify never breaks resuming", async () => {
   await r.onFailed("ses_1", limitError(T0 + MIN), T0)
   assert.equal(r.waiting().length, 1)
   assert.ok(e.logs.some((l) => /could not notify/.test(l)))
+})
+
+// --- one process-wide registry across instances ---
+
+test("two instances past the attempt cap send one give-up notice, and a replayed failure sends none", async () => {
+  const e = await env({ a: bothFree })
+  const key = stateKey("/work")
+  e.storage.set(key, { ...emptyState(), attempts: { ses_1: { count: DEFAULTS.maxAttempts, lastAt: T0 - HOUR } } })
+  stalled(e, "ses_1", T0, {}, false)
+  const a = await e.make("/work")
+  const b = await e.make("/work")
+  await Promise.all([a.onFailed("ses_1", transient500, T0), b.onFailed("ses_1", transient500, T0)])
+  assert.equal(e.notices.length, 1)
+  assert.equal(e.told.filter((n) => n.key === "usage-resume:giveup:ses_1").length, 1)
+
+  // The same failure event again, on every instance: the give-up notice was already sent.
+  await Promise.all([a.onFailed("ses_1", transient500, T0), b.onFailed("ses_1", transient500, T0)])
+  assert.equal(e.notices.length, 1)
+  assert.equal(e.told.filter((n) => n.key === "usage-resume:giveup:ses_1").length, 1)
+})
+
+test("a replayed failure after a restart does not send a give-up notice already sent", async () => {
+  const e = await env({ a: bothFree })
+  const key = stateKey("/work")
+  e.storage.set(key, { ...emptyState(), attempts: { ses_1: { count: DEFAULTS.maxAttempts, lastAt: T0 - HOUR } } })
+  stalled(e, "ses_1", T0, {}, false)
+  const before = await e.make("/work")
+  await before.onFailed("ses_1", transient500, T0)
+  assert.equal(e.notices.length, 1)
+
+  // A new process: the singleton is gone and the state is seeded from shared storage again.
+  resetShared()
+  const after = await e.make("/work")
+  const sibling = await e.make("/work")
+  await Promise.all([after.onFailed("ses_1", transient500, T0), sibling.onFailed("ses_1", transient500, T0)])
+  assert.equal(e.notices.length, 1)
+  assert.equal(e.told.filter((n) => n.key === "usage-resume:giveup:ses_1").length, 1)
+})
+
+test("a success after the failure makes the pending give-up notice stale, so it is not sent", async () => {
+  const e = await env({ a: bothFree })
+  const key = stateKey("/work")
+  e.storage.set(key, { ...emptyState(), attempts: { ses_1: { count: DEFAULTS.maxAttempts, lastAt: T0 - HOUR } } })
+  stalled(e, "ses_1", T0, {}, false)
+  const a = await e.make("/work")
+  const b = await e.make("/work")
+
+  // Hold the give-up claim's save so the success lands while the notice is still pending.
+  const storage = e.host.storage as unknown as { set(key: string, value: unknown): Promise<void> }
+  const originalSet = storage.set.bind(storage)
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let entered!: () => void
+  const reached = new Promise<void>((resolve) => (entered = resolve))
+  let first = true
+  storage.set = async (k: string, v: unknown) => {
+    if (first) {
+      first = false
+      entered()
+      await gate
+    }
+    await originalSet(k, v)
+  }
+  const failure = a.onFailed("ses_1", transient500, T0)
+  await reached
+  e.clock.t = T0 + MIN
+  await b.onSettled("ses_1", true)
+  release()
+  await failure
+
+  assert.equal(e.notices.length, 0)
+  assert.equal(e.told.filter((n) => n.key === "usage-resume:giveup:ses_1").length, 0)
 })

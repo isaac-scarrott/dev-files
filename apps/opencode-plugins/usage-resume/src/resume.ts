@@ -4,6 +4,7 @@ import type { Options } from "./options.js"
 import { decide, decideTransient, type Waiting } from "./plan.js"
 import { LIMIT_LIKE, oneLine, type Samples } from "./diag.js"
 import type { Outgoing } from "./notify.js"
+import { acquire, type Shared } from "./registry.js"
 import type { Toggles } from "./toggles.js"
 import { availability, type UsageSource } from "./usage.js"
 
@@ -32,6 +33,12 @@ export interface State {
   waiting: Record<string, Waiting>
   attempts: Record<string, Attempts>
   limited: Record<string, Limited>
+  /** Newest failure event (its created time) already claimed per session; replays and sibling instances lose the claim. */
+  handled: Record<string, number>
+  /** Failure event time a give-up notice was claimed for per session; at most one notice per give-up. */
+  gaveUp: Record<string, number>
+  /** When a session last completed a run successfully, epoch ms; a failure older than this is stale. */
+  succeeded: Record<string, number>
 }
 
 export interface Clock {
@@ -45,7 +52,7 @@ const REANNOUNCE_MS = 5 * 60_000
 const TOUCH_SLACK_MS = 2_000
 
 export function emptyState(): State {
-  return { waiting: {}, attempts: {}, limited: {} }
+  return { waiting: {}, attempts: {}, limited: {}, handled: {}, gaveUp: {}, succeeded: {} }
 }
 
 /** One state key per project location: the server runs one plugin instance per location over one shared storage. */
@@ -81,6 +88,7 @@ export class Resumer {
     private readonly clock: Clock,
     private readonly usage: UsageSource,
     private readonly state: State,
+    private readonly shared: Shared,
     private readonly toggles: Toggles,
     private readonly samples: Samples,
     private readonly directory: string,
@@ -100,9 +108,12 @@ export class Resumer {
     log: (message: string) => void = () => {},
   ): Promise<Resumer> {
     const key = stateKey(directory)
-    const stored = (await host.storage.get(key).catch(() => undefined)) as Partial<State> | undefined
-    const state: State = { ...emptyState(), ...stored }
-    return new Resumer(host, options, clock, usage, state, toggles, samples, directory, key, log)
+    const { shared, state } = await acquire(
+      key,
+      emptyState,
+      async () => (await host.storage.get(key).catch(() => undefined)) as Partial<State> | undefined,
+    )
+    return new Resumer(host, options, clock, usage, state, shared, toggles, samples, directory, key, log)
   }
 
   /** Session IDs currently waiting, for tests and diagnostics. */
@@ -163,9 +174,15 @@ export class Resumer {
    */
   async onFailed(sessionID: string, error: ErrorLike | undefined, at: number): Promise<void> {
     if (!error) return
+    const seq = this.completionSeq(sessionID)
     const info = await this.host.session.get({ sessionID }).catch(() => undefined)
     // Every location's instance hears every session's events; only the one serving the session's location acts.
     if (info && info.location.directory !== this.directory) return
+    // Claim the event before acting: a sibling instance or a replay of the same failure must leave it to one handler.
+    if (!this.claimFailure(sessionID, at)) {
+      this.log(`${sessionID}: skip: failure event at ${new Date(at).toISOString()} already handled`)
+      return
+    }
     this.log(`${sessionID}: run failed type=${error.type ?? "?"} status=${error.status ?? "-"} message="${oneLine(error.message)}"`)
     // A usage wall first: a 429 that carries a limit is not transient, and neither is a cooldown.
     const limit = detectUsageLimit(error, at) ?? detectProviderCooldown(error)
@@ -181,12 +198,17 @@ export class Resumer {
     if (!info) return this.skip(sessionID, "session not found")
     if (info.time.archived !== undefined) return this.skip(sessionID, "archived")
     if (info.parentID !== undefined) return this.skip(sessionID, "subagent")
-    if (limit) return this.onLimit(sessionID, info, error, limit, at)
-    if (transient) return this.onTransient(sessionID, transient, at)
+    if (this.stale(sessionID, at, seq)) {
+      this.log(`${sessionID}: not resuming: session completed after the failure`)
+      await this.save()
+      return
+    }
+    if (limit) return this.onLimit(sessionID, info, error, limit, at, seq)
+    if (transient) return this.onTransient(sessionID, transient, at, seq)
   }
 
   /** A usage limit: record it for the pill, then wait only if this session opted in. */
-  private async onLimit(sessionID: string, info: Session, error: ErrorLike, limit: UsageLimit, at: number): Promise<void> {
+  private async onLimit(sessionID: string, info: Session, error: ErrorLike, limit: UsageLimit, at: number, seq: number): Promise<void> {
     this.log(`${sessionID}: usage limit detected kind=${limit.kind ?? "unknown"} resetsAt=${limit.resetsAt ? new Date(limit.resetsAt).toISOString() : "not stated"}`)
     await this.samples.saveFirst("limit-error", error)
     await this.markLimited(sessionID, limit, at)
@@ -195,27 +217,79 @@ export class Resumer {
       this.tell(sessionID, "error", "Usage limit reached", "limit", "Auto-resume is off for this session.")
       return this.skip(sessionID, toggle.why)
     }
-    if (await this.capped(sessionID, "Usage limit reached again")) return
+    if (await this.capped(sessionID, "Usage limit reached again", at, seq)) return
+    if (this.stale(sessionID, at, seq)) return this.skip(sessionID, "session completed after the failure")
     await this.register(sessionID, limit, at)
   }
 
   /** A provider error that is expected to clear: retry it on its own schedule, no opt-in and no usage reading. */
-  private async onTransient(sessionID: string, transient: TransientFailure, at: number): Promise<void> {
+  private async onTransient(sessionID: string, transient: TransientFailure, at: number, seq: number): Promise<void> {
     this.log(`${sessionID}: transient provider error (${transient.reason}); retrying automatically`)
-    if (await this.capped(sessionID, "Provider error again")) return
+    if (await this.capped(sessionID, "Provider error again", at, seq)) return
+    if (this.stale(sessionID, at, seq)) return this.skip(sessionID, "session completed after the failure")
     await this.registerTransient(sessionID, at, this.state.attempts[sessionID]?.count ?? 0)
   }
 
+  /** Claims a failure event synchronously, so sibling instances and replays leave it to one handler. */
+  private claimFailure(sessionID: string, at: number): boolean {
+    const seen = this.state.handled[sessionID]
+    if (seen !== undefined && at <= seen) return false
+    this.state.handled[sessionID] = at
+    return true
+  }
+
+  private completionSeq(sessionID: string): number {
+    return this.shared.completions.get(sessionID)?.seq ?? 0
+  }
+
+  private succeededAt(sessionID: string): number | undefined {
+    const completed = this.shared.completions.get(sessionID)
+    const stored = this.state.succeeded[sessionID]
+    if (completed === undefined) return stored
+    if (stored === undefined) return completed.at
+    return Math.max(completed.at, stored)
+  }
+
+  /** A success after this failure started makes the failure stale: do not act on it or post a late notice. */
+  private stale(sessionID: string, at: number, seq: number): boolean {
+    if (this.completionSeq(sessionID) !== seq) return true
+    const done = this.succeededAt(sessionID)
+    return done !== undefined && at < done
+  }
+
   /** The attempt cap: tells the user and stops, returning true when it applied. */
-  private async capped(sessionID: string, again: string): Promise<boolean> {
+  private async capped(sessionID: string, again: string, at: number, seq: number): Promise<boolean> {
     const attempts = this.state.attempts[sessionID]
     if (!attempts || attempts.count < this.options.maxAttempts) return false
     this.log(`${sessionID}: skip: attempt cap reached (${attempts.count}/${this.options.maxAttempts} resumes)`)
+    delete this.state.waiting[sessionID]
+    const prior = this.state.gaveUp[sessionID]
+    if (prior !== undefined && at <= prior) {
+      this.log(`${sessionID}: give-up notice already sent for this failure`)
+      await this.save()
+      return true
+    }
+    if (this.noticeStale(sessionID, at, seq)) {
+      this.log(`${sessionID}: not sending give-up notice: session completed after the failure`)
+      await this.save()
+      return true
+    }
+    // Claim the notice before sending, and persist the claim: a sibling instance, a replay or a restart cannot send it again.
+    this.state.gaveUp[sessionID] = at
+    await this.save()
+    if (this.noticeStale(sessionID, at, seq)) {
+      this.log(`${sessionID}: not sending give-up notice: session completed after the failure`)
+      return true
+    }
     this.tell(sessionID, "error", `${again}, not resuming`, "giveup", `Stopped after ${attempts.count} automatic resumes.`)
     await this.notice(sessionID, `${again} after ${attempts.count} automatic resumes. Not resuming automatically.`)
-    delete this.state.waiting[sessionID]
-    await this.save()
     return true
+  }
+
+  private noticeStale(sessionID: string, at: number, seq: number): boolean {
+    if (this.stale(sessionID, at, seq)) return true
+    const done = this.succeededAt(sessionID)
+    return done !== undefined && at <= done
   }
 
   private skip(sessionID: string, reason: string): void {
@@ -224,6 +298,20 @@ export class Resumer {
 
   /** The session moved on without us (a user prompt, a run, deletion, completion): stop waiting for it. */
   async onSettled(sessionID: string, completed = false): Promise<void> {
+    const now = this.clock.now()
+    const known = completed && (
+      this.state.waiting[sessionID] !== undefined ||
+      this.state.limited[sessionID] !== undefined ||
+      this.state.attempts[sessionID] !== undefined ||
+      this.state.handled[sessionID] !== undefined ||
+      this.state.gaveUp[sessionID] !== undefined ||
+      this.state.succeeded[sessionID] !== undefined
+    )
+    if (completed) {
+      // Bump the sequence even for sessions this state has not seen yet: a failure already being handled must go stale.
+      const prior = this.shared.completions.get(sessionID)
+      this.shared.completions.set(sessionID, { at: now, seq: (prior?.seq ?? 0) + 1 })
+    }
     let changed = false
     if (this.state.waiting[sessionID]) {
       delete this.state.waiting[sessionID]
@@ -236,6 +324,10 @@ export class Resumer {
     }
     if (completed && this.state.attempts[sessionID]) {
       delete this.state.attempts[sessionID]
+      changed = true
+    }
+    if (known && this.state.succeeded[sessionID] !== now) {
+      this.state.succeeded[sessionID] = now
       changed = true
     }
     if (changed) {
