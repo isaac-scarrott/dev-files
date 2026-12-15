@@ -16,7 +16,8 @@
 # Only the allow-listed names below are copied, never anything that looks like a credential.
 set -euo pipefail
 
-CLI=${OPENCODE_CLI:-"$HOME/Library/Application Support/ai.opencode.desktop/cli/2.2.5-arm64/opencode-cli"}
+# The service runs the desktop app's per-version CLI copy; follow the installed app's version (as opencode-safe-restart.sh does).
+CLI=${OPENCODE_CLI:-"$HOME/Library/Application Support/ai.opencode.desktop/cli/$(defaults read /Applications/OpenCode.app/Contents/Info.plist CFBundleShortVersionString)-arm64/opencode-cli"}
 CONFIG=${OPENCODE_SERVICE_CONFIG:-"$HOME/.config/opencode/service.json"}
 ALLOW="PATH JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT BUN_INSTALL PNPM_HOME NVM_DIR HOMEBREW_PREFIX HOMEBREW_CELLAR HOMEBREW_REPOSITORY EDITOR"
 SHELL_BIN=/bin/bash
