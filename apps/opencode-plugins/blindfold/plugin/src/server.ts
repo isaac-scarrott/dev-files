@@ -11,6 +11,7 @@ import { accounts as registered, isLocked, originOf, type UnlockInput } from "./
 import { Redactor } from "./redact.js"
 import { Blindfold, type AccountState, type RequestedField } from "./rpc.js"
 import { nameRule, parseRules, savedRules, type ConfigRule } from "./rules.js"
+import { shellRefusal } from "./shell-guard.js"
 
 const NAMESPACE = "blindfold"
 const GET_TOOL = "get"
@@ -21,8 +22,6 @@ const CLOSE_IDS = new Set(["browser_tabs_close", "browser.tabs.close"])
 const MOVE_IDS = new Set(["browser_back", "browser.back", "browser_forward", "browser.forward"])
 const NAVIGATE_IDS = new Set(["browser_navigate", "browser.navigate"])
 const SHELL_TOOL = "shell"
-/** The `security` subcommands that read a password out of the macOS keychain. */
-const KEYCHAIN_READ = /(?<![A-Za-z0-9_-])security(?:\s+-[A-Za-z-]+)*\s+(?:find-generic-password|find-internet-password|dump-keychain)(?![A-Za-z0-9-])/
 /** The fill script's report when the page is not the origin the fill was for. */
 const REFUSED = /reason\\*"\s*:\s*\\*"origin/
 const PROMPT_TIMEOUT = 10 * 60_000
@@ -51,7 +50,7 @@ function failure(names: string[], status: Exclude<Answer["status"], "submitted">
 }
 
 type Settings = {
-  shell: { enabled: boolean; approve: boolean; blockKeychain: boolean }
+  shell: { enabled: boolean; approve: boolean; blockKeychain: boolean; blockCredentialFiles: boolean }
   codemode: { enabled: boolean }
   secrets: Map<string, string>
   onepassword: { account?: string }
@@ -104,7 +103,12 @@ function getSettings(options: Record<string, unknown>): Settings {
   const shell = group(options, "shell")
   const codemode = group(options, "codemode")
   const settings = {
-    shell: { enabled: boolean(shell, "shell", "enabled", true), approve: boolean(shell, "shell", "approve", true), blockKeychain: boolean(shell, "shell", "blockKeychain", true) },
+    shell: {
+      enabled: boolean(shell, "shell", "enabled", true),
+      approve: boolean(shell, "shell", "approve", true),
+      blockKeychain: boolean(shell, "shell", "blockKeychain", true),
+      blockCredentialFiles: boolean(shell, "shell", "blockCredentialFiles", true),
+    },
     codemode: { enabled: boolean(codemode, "codemode", "enabled", true) },
     secrets: getSecrets(options),
     onepassword: getOnePassword(options),
@@ -123,11 +127,16 @@ function mentioned(names: string[], command: string) {
   return names.filter((name) => new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`).test(command))
 }
 
-/** A shell command that reads a secret from the macOS keychain is refused: blindfold is the only way to a secret. */
-function denyKeychain(input: unknown) {
+/** A shell command that would print a keychain secret, credential file or secret-manager value is refused. */
+function denyShell(input: unknown, settings: Settings) {
+  if (!settings.shell.blockKeychain && !settings.shell.blockCredentialFiles) return
   const command = (input as { command?: unknown } | null)?.command
-  if (typeof command !== "string" || !KEYCHAIN_READ.test(command)) return
-  throw new Error("Reading secrets from the macOS keychain is blocked. Get the secret with `blindfold.get` (or `tools.blindfold.get` in Code Mode), or ask the user.")
+  if (typeof command !== "string") return
+  const refusal = shellRefusal(command, {
+    blockKeychain: settings.shell.blockKeychain,
+    blockCredentialFiles: settings.shell.blockCredentialFiles,
+  })
+  if (refusal) throw new Error(refusal)
 }
 
 function instructions(settings: Settings) {
@@ -653,7 +662,7 @@ export default Plugin.define({
     // The placeholder from `fill` becomes the script with the values only here, after the call was recorded: the tool runs
     // with the new input, the stored call keeps the placeholder.
     await ctx.tool.hook("execute.before", (event) => {
-      if (event.tool === SHELL_TOOL && settings.shell.blockKeychain) denyKeychain(event.input)
+      if (event.tool === SHELL_TOOL) denyShell(event.input, settings)
       if (!EVALUATE_IDS.has(event.tool)) return
       const input = event.input as { tabID?: unknown; script?: unknown } | null
       if (!input || typeof input.script !== "string") return
