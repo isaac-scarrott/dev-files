@@ -465,9 +465,9 @@ const HOME_FILES = new Set([
   ".config/gh/hosts.yml",
   ".kube/config",
 ])
-const HOME_SAMPLES = [...HOME_FILES, ".aws/sso/cache/abc.json", ".ssh/id_rsa", ".ssh/id_ed25519", ".ssh/id_ecdsa", ".ssh/key.pem"]
 const ENV_ALLOWED_SUFFIXES = [".example", ".sample", ".template"]
 const SSH_KEYS = new Set(["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"])
+const hasGlob = (path: string) => path.includes("*") || path.includes("?") || /\[[^\]]*\]/.test(path)
 
 function normalizePath(raw: string): string {
   let path = raw.trim()
@@ -480,43 +480,184 @@ function normalizePath(raw: string): string {
   return path
 }
 
-function globMatch(pattern: string, value: string): boolean {
-  const source = [...pattern].map((char) => (char === "*" ? ".*" : char === "?" ? "." : char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("")
-  return new RegExp(`^${source}$`).test(value)
+type GlobToken =
+  | { kind: "literal"; char: string }
+  | { kind: "star" }
+  | { kind: "any" }
+  | { kind: "class"; source: string }
+
+function globTokens(pattern: string): GlobToken[] {
+  const tokens: GlobToken[] = []
+  let index = 0
+  while (index < pattern.length) {
+    const char = pattern[index]!
+    if (char === "*") {
+      tokens.push({ kind: "star" })
+      while (pattern[index + 1] === "*") index++
+      index++
+      continue
+    }
+    if (char === "?") {
+      tokens.push({ kind: "any" })
+      index++
+      continue
+    }
+    if (char === "[") {
+      const close = pattern.indexOf("]", index + 1)
+      if (close !== -1) {
+        tokens.push({ kind: "class", source: pattern.slice(index + 1, close) })
+        index = close + 1
+        continue
+      }
+    }
+    tokens.push({ kind: "literal", char })
+    index++
+  }
+  return tokens
 }
 
-function isEnvName(name: string): boolean {
-  if (name.includes("*") || name.includes("?")) return globMatch(name, ".env") || globMatch(name, ".env.local") || globMatch(name, ".env.production")
+function classMatches(source: string, char: string): boolean {
+  const negated = source.startsWith("!") || source.startsWith("^")
+  const body = negated ? source.slice(1) : source
+  let matched = false
+  for (let index = 0; index < body.length; index++) {
+    if (index + 2 < body.length && body[index + 1] === "-") {
+      if (char >= body[index]! && char <= body[index + 2]!) matched = true
+      index += 2
+      continue
+    }
+    if (body[index] === char) matched = true
+  }
+  return negated ? !matched : matched
+}
+
+function classRegex(source: string): string {
+  const negated = source.startsWith("!") || source.startsWith("^")
+  const body = (negated ? source.slice(1) : source).replace(/\\/g, "\\\\").replace(/\]/g, "\\]")
+  return `[${negated ? "^" : ""}${body}]`
+}
+
+function globRegex(pattern: string): RegExp {
+  const source = globTokens(pattern)
+    .map((token) => {
+      if (token.kind === "literal") return token.char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      if (token.kind === "star") return ".*"
+      if (token.kind === "any") return "."
+      return classRegex(token.source)
+    })
+    .join("")
+  try {
+    return new RegExp(`^${source}$`)
+  } catch {
+    return new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`)
+  }
+}
+
+/** Shell globbing in one path component: wildcards and classes never match a leading dot unless the pattern starts with one. */
+function componentMatches(pattern: string, value: string): boolean {
+  if (value.startsWith(".") && !pattern.startsWith(".")) return false
+  return globRegex(pattern).test(value)
+}
+
+const CLASS_SAMPLE = ["a", "x", ".", "m", "e", "p", "s", "t", "r", "l", "0", "1", "c", "d", "n", "v", "h", "y"]
+const STAR_SAMPLE = ["x", "a.pem", "", ".pem", "x."]
+const ANY_SAMPLE = ["x", ".", "m", "e", "p", "a"]
+
+function tokenChoices(token: GlobToken): string[] {
+  if (token.kind === "literal") return [token.char]
+  if (token.kind === "star") return STAR_SAMPLE
+  if (token.kind === "any") return ANY_SAMPLE
+  const matched = CLASS_SAMPLE.filter((char) => classMatches(token.source, char))
+  if (matched.length > 0) return matched
+  const first = token.source.replace(/^[!^]/, "")[0]
+  return first && first !== "-" ? [first] : ["a"]
+}
+
+/** Whether a glob component can match any value accepted by `accepts`, under shell's leading-dot rule. */
+function patternHasMatching(pattern: string, accepts: (value: string) => boolean): boolean {
+  const tokens = globTokens(pattern)
+  if (tokens.length === 0) return accepts("") && componentMatches(pattern, "")
+  const choices = tokens.map(tokenChoices)
+  let budget = 4000
+  const walk = (index: number, value: string): boolean => {
+    if (budget-- <= 0) return false
+    if (index === tokens.length) return accepts(value) && componentMatches(pattern, value)
+    for (const choice of choices[index]!) if (walk(index + 1, value + choice)) return true
+    return false
+  }
+  return walk(0, "")
+}
+
+function isEnvNameLiteral(name: string): boolean {
   if (name === ".env") return true
   if (!name.startsWith(".env.")) return false
   return !ENV_ALLOWED_SUFFIXES.some((suffix) => name.endsWith(suffix))
 }
 
+const ANY_FILE = Symbol("any-credential-file")
+const ANY_PEM = Symbol("any-pem-key")
+type TemplatePart = string | typeof ANY_FILE | typeof ANY_PEM
+const CREDENTIAL_TEMPLATES: readonly (readonly TemplatePart[])[] = [
+  [".npmrc"],
+  [".yarnrc.yml"],
+  [".pypirc"],
+  [".netrc"],
+  [".git-credentials"],
+  [".docker", "config.json"],
+  [".aws", "credentials"],
+  [".aws", "sso", "cache", ANY_FILE],
+  [".config", "gh", "hosts.yml"],
+  [".kube", "config"],
+  [".ssh", "id_rsa"],
+  [".ssh", "id_ed25519"],
+  [".ssh", "id_ecdsa"],
+  [".ssh", "id_dsa"],
+  [".ssh", ANY_PEM],
+]
+
+function templatePartMatches(pattern: string, target: TemplatePart): boolean {
+  if (target === ANY_FILE) return patternHasMatching(pattern, (value) => value.length > 0)
+  if (target === ANY_PEM) return patternHasMatching(pattern, (value) => value.endsWith(".pem"))
+  return componentMatches(pattern, target)
+}
+
+function globMatchesCredentialPath(path: string): boolean {
+  const last = path.slice(path.lastIndexOf("/") + 1)
+  if (patternHasMatching(last, isEnvNameLiteral)) return true
+  let relative: string
+  if (path.startsWith("~/")) relative = path.slice(2)
+  else if (path.startsWith("~") || path.startsWith("/")) return false
+  else relative = path
+  if (relative === "") return false
+  const components = relative.split("/")
+  return CREDENTIAL_TEMPLATES.some(
+    (template) => template.length === components.length && template.every((part, index) => templatePartMatches(components[index]!, part)),
+  )
+}
+
 function isCredentialPath(raw: string): boolean {
   const path = normalizePath(raw)
   if (path === "") return false
+  if (hasGlob(path)) return globMatchesCredentialPath(path)
   const last = path.slice(path.lastIndexOf("/") + 1)
-  if (isEnvName(last)) return true
+  if (isEnvNameLiteral(last)) return true
   let relative = path
   if (relative.startsWith("~/")) relative = relative.slice(2)
   else if (relative.startsWith("~") || relative.startsWith("/")) return false
   if (relative === "") return false
 
-  const glob = relative.includes("*") || relative.includes("?")
-  if (glob && HOME_SAMPLES.some((sample) => globMatch(relative, sample))) return true
   if (HOME_FILES.has(relative)) return true
   if (relative === ".aws/sso/cache" || relative.startsWith(".aws/sso/cache/")) return true
   if (relative.startsWith(".ssh/")) {
     const rest = relative.slice(".ssh/".length)
     if (rest.includes("/")) return false
     if (SSH_KEYS.has(rest) || rest.endsWith(".pem")) return true
-    if (glob && (globMatch(rest, "id_rsa") || globMatch(rest, "id_ed25519") || globMatch(rest, "key.pem"))) return true
   }
   return false
 }
 
 function credentialMentionedInCode(code: string): boolean {
-  const mention = /(?:~\/|\$HOME\/|\$\{HOME\}\/|\/Users\/[^/\s'"]+\/)?[A-Za-z0-9_.@*+${}\/-]*(?:\.npmrc|\.yarnrc\.yml|\.pypirc|\.netrc|\.git-credentials|\.docker\/config\.json|\.aws\/credentials|\.aws\/sso\/cache\/[^\s'"]*|\.config\/gh\/hosts\.yml|\.kube\/config|\.ssh\/(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|[^\s'"]*\.pem)|\.env(?:\.[A-Za-z0-9_-]+)*)/g
+  const mention = /(?:~\/|\$HOME\/|\$\{HOME\}\/|\/Users\/[^/\s'"]+\/)?[A-Za-z0-9_.@*+${}?/-]*(?:\.npmrc|\.yarnrc\.yml|\.pypirc|\.netrc|\.git-credentials|\.docker\/config\.json|\.aws\/credentials|\.aws\/sso\/cache\/[^\s'"]*|\.config\/gh\/hosts\.yml|\.kube\/config|\.ssh\/(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|[^\s'"]*\.pem)|\.env(?:\.[A-Za-z0-9_-]+)*)/g
   for (const match of code.matchAll(mention)) {
     const text = match[0]
     if (isCredentialPath(text)) return true
