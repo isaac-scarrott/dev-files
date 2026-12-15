@@ -2,8 +2,10 @@
 # land.sh <pr> [label...]: the one command from "approved" to "deployed". Run it in the background.
 #   1. authorise.sh adds the release labels (default "Release Authorised"; pass none with NO_LABEL=1
 #      for a Risk: Low PR the merger approves itself) and reruns the label check.
-#   2. Gates on scripts/gate-checks.conf (gate_pr): every check must be green and every
-#      required-present check must be present. A red label check reports the label it demands.
+#   2. Waits (up to ~40 min, running unstick.sh each minute) for scripts/gate-checks.conf to pass
+#      through gate_pr: every check green and every required-present check present. A terminal
+#      red/cancel with nothing pending/missing alarms at once; a timeout alarms. A red label check
+#      reports the label it demands. Only LAND proceeds to the queue.
 #   3. `gh pr merge --merge` puts it in the queue, or sets auto-merge when checks are still running.
 #   4. watch-queue.sh follows it (unstick.sh each loop). watch-deploy.sh follows the deploy.
 # Every state change is one line on stdout and in $STATE/land-<pr>.log, and a ledger row update:
@@ -18,17 +20,31 @@ LOG=$STATE/land-$P.log; LEDGER=${LEDGER:-$HOME/.claude/skills/orchestrator/scrip
 say() { echo "$(date -u +%H:%M) $*" | tee -a "$LOG"; }
 ledger() { python3 "$LEDGER" set "$P" "$@" >/dev/null 2>&1 || true; }
 alarm() { say "ALARM #$P $*"; ledger holder=merger state=blocked note="land.sh: $*"; exit 1; }
-
-# 1. labels
-if [ -z "${NO_LABEL:-}" ]; then "$S/authorise.sh" "$P" "$@" | tee -a "$LOG" || alarm "could not add labels"; fi
-
-# 2. gate: every check green; a failing label check names the label it demands
-sleep 20
-v=$(gate_pr "$P") || {
+# alarm_not_green <verdict>: keep the label-check hint, then alarm; never returns.
+alarm_not_green() {
+  local v=$1 lbl
   lbl=$(printf '%s\n' "$v" | sed -n 's/.*fail: \([^;]*\).*/\1/p' | tr ',' '\n' | sed 's/^ *//' | grep -iE 'label|approved' | head -1)
   [ -n "$lbl" ] && alarm "a required label check is still red: $lbl — add the label it names, then rerun land.sh"
   alarm "not green enough to land: $v"
 }
+
+# 1. labels
+if [ -z "${NO_LABEL:-}" ]; then "$S/authorise.sh" "$P" "$@" | tee -a "$LOG" || alarm "could not add labels"; fi
+
+# 2. wait for the gate; only an explicit `queue` action falls through to the merge below
+action=timeout; v="HOLD pending: not checked yet"
+for i in $(seq 1 40); do
+  "$S/unstick.sh" >/dev/null 2>&1 || true
+  v=$(gate_pr "$P")
+  action=$(gate_land_action "$v")
+  case "$action" in
+    queue) break ;;
+    alarm) alarm_not_green "$v" ;;
+  esac
+  echo "$(date -u +%H:%M) waiting #$P: $v" >> "$LOG"
+  [ "$i" -lt 40 ] && sleep 60
+done
+[ "$action" = queue ] || alarm "timed out waiting for checks: $v"
 
 # 3. queue
 head=$(gh pr view "$P" --repo "$R" --json headRefOid --jq .headRefOid)

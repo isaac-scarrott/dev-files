@@ -5,15 +5,17 @@
 #     per line. Prints "LAND" and returns 0, or "HOLD <reasons>" and returns 1.
 #   gate_pr <pr>
 #     fetches those two from gh (needs $R) and runs gate_eval.
+#   gate_land_action <verdict>      -> queue | wait | alarm   (land.sh)
+#   gate_watchqueue_action <verdict> -> stop | continue       (watch-queue.sh precheck)
 # Bash 3.2 compatible.
 _gate_dir=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)
 GATE_CONF=${GATE_CONF:-$_gate_dir/gate-checks.conf}
 
 gate_eval() {
   local checks_file=$1 files_file=$2 mode="" line directive
-  local names="" globs="" i n g
+  local names="" globs="" ignored="" i g
   local name cls fail="" cancel="" pending="" present="" miss=""
-  local req applies f matched reqname count
+  local applies f reqname count
 
   [ -f "$GATE_CONF" ] || { echo "HOLD fail: missing gate config $GATE_CONF"; return 1; }
   while IFS= read -r line || [ -n "$line" ]; do
@@ -32,6 +34,10 @@ gate_eval() {
         names="$names$reqname"$'\n'
         if [ $# -ge 1 ]; then globs="$globs$1"$'\n'; else globs="$globs"$'\n'; fi
         ;;
+      ignore)
+        [ $# -ge 1 ] || continue
+        ignored="$ignored$1"$'\n'
+        ;;
     esac
   done < "$GATE_CONF"
   [ "$mode" = all-checks-must-pass ] || { echo "HOLD fail: gate-checks.conf mode must be all-checks-must-pass (got '${mode:-none}')"; return 1; }
@@ -43,6 +49,7 @@ gate_eval() {
 
   while IFS=$'\t' read -r name cls; do
     [ -z "$name" ] && continue
+    if [ -n "$ignored" ] && printf '%s' "$ignored" | grep -Fxq -- "$name"; then continue; fi
     present="$present$name"$'\n'
     case "$cls" in
       pass|skipping) ;;
@@ -111,4 +118,30 @@ gate_pr() {
   rm -rf "$d"
   printf '%s\n' "$out"
   return $rc
+}
+
+# gate_land_action <verdict>: land.sh waits on `wait`; `alarm` is a terminal red/cancel with
+# nothing still pending or missing; `queue` is green.
+gate_land_action() {
+  case "$1" in
+    LAND) echo queue; return 0 ;;
+    HOLD*)
+      if printf '%s\n' "$1" | grep -qE 'fail:|cancel:' && ! printf '%s\n' "$1" | grep -qE 'pending:|missing:'; then
+        echo alarm
+      else
+        echo wait
+      fi ;;
+    *) echo alarm ;;
+  esac
+}
+
+# gate_watchqueue_action <verdict>: the prequeue precheck stops only on red/cancel; a pending or
+# not-yet-reported required check is normal right after a push, so keep watching.
+gate_watchqueue_action() {
+  case "$1" in
+    HOLD*)
+      if printf '%s\n' "$1" | grep -qE 'fail:|cancel:'; then echo stop; else echo continue; fi ;;
+    LAND) echo continue ;;
+    *) echo stop ;;
+  esac
 }

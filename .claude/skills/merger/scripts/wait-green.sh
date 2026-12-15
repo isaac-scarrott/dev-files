@@ -10,14 +10,20 @@ top=$1
 prs=$(awk '{print $1}' "$ST" 2>/dev/null); printf '%s\n' $prs | grep -qx "$top" || prs=$top
 for i in $(seq 1 40); do
   "$S/unstick.sh" >/dev/null
-  bad=""
+  bad=""; failed=0; waiting=0
   for p in $prs; do
-    v=$(gate_pr "$p"); rc=$?
-    [ $rc -ne 0 ] && bad="$bad #$p[$v]"
+    v=$(gate_pr "$p")
+    if [ "$v" != LAND ]; then
+      bad="$bad #$p[$v]"
+      case "$(gate_land_action "$v")" in
+        alarm) failed=1 ;;
+        *) waiting=1 ;;
+      esac
+    fi
     [ "$p" = "$top" ] && break
   done
   [ -z "$bad" ] && { echo "GREEN through #$top"; exit 0; }
-  echo "$bad" | grep -qE 'fail:|cancel:' && ! echo "$bad" | grep -qE 'pending:|missing:' && { echo "FAILED:$bad" | cut -c1-400; exit 2; }
+  [ "$failed" = 1 ] && [ "$waiting" = 0 ] && { echo "FAILED:$bad" | cut -c1-400; exit 2; }
   echo "$(date +%H:%M) waiting:$bad" | cut -c1-400
   sleep 60
 done

@@ -20,10 +20,7 @@ while true; do
   [ "$qs" != none ] && seen=1
   if [ -z "${SKIP_PRECHECK:-}" ] && [ "$qs" = none ] && [ $seen = 0 ]; then
     v=$(gate_pr "$pr")
-    case "$v" in
-      LAND) ;;
-      *fail:*|*cancel:*|*missing:*) echo "CHECKS FAILING #$pr before queue: $v"; exit 3 ;;
-    esac
+    [ "$(gate_watchqueue_action "$v")" = stop ] && { echo "CHECKS FAILING #$pr before queue: $v"; exit 3; }
   fi
   if [ "$qs" = none ] && [ $seen = 1 ]; then
     sleep 20
