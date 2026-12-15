@@ -2,16 +2,17 @@
 # land.sh <pr> [label...]: the one command from "approved" to "deployed". Run it in the background.
 #   1. authorise.sh adds the release labels (default "Release Authorised"; pass none with NO_LABEL=1
 #      for a Risk: Low PR the merger approves itself) and reruns the label check.
-#   2. Checks every label a failing required check names (e.g. graphql-breaking-approved) is present.
+#   2. Gates on scripts/gate-checks.conf (gate_pr): every check must be green and every
+#      required-present check must be present. A red label check reports the label it demands.
 #   3. `gh pr merge --merge` puts it in the queue, or sets auto-merge when checks are still running.
 #   4. watch-queue.sh follows it (unstick.sh each loop). watch-deploy.sh follows the deploy.
 # Every state change is one line on stdout and in $STATE/land-<pr>.log, and a ledger row update:
 #   QUEUED #pr | MERGED #pr <sha> | LANDED #pr run=<id> | ALARM #pr <why>
-# ALARM is the only line that needs the merger: a required check went red, the PR left the queue
+# ALARM is the only line that needs the merger: a check is not green, the PR left the queue
 # unmerged, a label a check demands is missing, or the deploy failed. Nothing here loops `gh pr merge`.
 #   LEDGER   path to ledger.py (default ~/.claude/skills/orchestrator/scripts/ledger.py)
 set -u
-S=$(cd "$(dirname "$0")" && pwd); . "$S/_stack-env.sh"
+S=$(cd "$(dirname "$0")" && pwd); . "$S/_stack-env.sh"; . "$S/_gate.sh"
 P=$1; shift
 LOG=$STATE/land-$P.log; LEDGER=${LEDGER:-$HOME/.claude/skills/orchestrator/scripts/ledger.py}
 say() { echo "$(date -u +%H:%M) $*" | tee -a "$LOG"; }
@@ -21,10 +22,13 @@ alarm() { say "ALARM #$P $*"; ledger holder=merger state=blocked note="land.sh: 
 # 1. labels
 if [ -z "${NO_LABEL:-}" ]; then "$S/authorise.sh" "$P" "$@" | tee -a "$LOG" || alarm "could not add labels"; fi
 
-# 2. a required check that fails for a missing label says so in its name or its summary
+# 2. gate: every check green; a failing label check names the label it demands
 sleep 20
-missing=$(gh pr checks "$P" --repo "$R" --required 2>/dev/null | awk -F'\t' '$2=="fail"{print $1}' | grep -iE "label|approved" || true)
-[ -n "$missing" ] && alarm "a required label check is still red: $missing — add the label it names, then rerun land.sh"
+v=$(gate_pr "$P") || {
+  lbl=$(printf '%s\n' "$v" | sed -n 's/.*fail: \([^;]*\).*/\1/p' | tr ',' '\n' | sed 's/^ *//' | grep -iE 'label|approved' | head -1)
+  [ -n "$lbl" ] && alarm "a required label check is still red: $lbl — add the label it names, then rerun land.sh"
+  alarm "not green enough to land: $v"
+}
 
 # 3. queue
 head=$(gh pr view "$P" --repo "$R" --json headRefOid --jq .headRefOid)
