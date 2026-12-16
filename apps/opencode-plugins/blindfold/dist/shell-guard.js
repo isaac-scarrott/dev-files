@@ -11,11 +11,76 @@ const VAR_SETTERS = new Set(["export", "local", "declare", "readonly", "typeset"
 const WRAPPERS = new Set(["sudo", "env", "command", "nohup", "time", "exec", "builtin", "do", "then", "else", "elif", "if", "while", "until", "!"]);
 const WRAPPER_VALUE_OPTIONS = new Set(["-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-T", "-U", "-R", "--user", "--group", "--chdir", "--host", "--prompt", "--role", "--type", "--command-timeout", "--other-user", "--unset"]);
 const base = (word) => word.slice(word.lastIndexOf("/") + 1);
+/** Skip the bodies of pending heredocs starting at `start` (just after the declaring newline). */
+function skipHeredocs(source, start, heredocs) {
+    let index = start;
+    while (heredocs.length > 0) {
+        const { delimiter, stripTabs } = heredocs.shift();
+        while (index < source.length) {
+            const newline = source.indexOf("\n", index);
+            const lineEnd = newline === -1 ? source.length : newline;
+            const raw = source.slice(index, lineEnd).replace(/\r$/, "");
+            const line = stripTabs ? raw.replace(/^\t+/, "") : raw;
+            index = newline === -1 ? source.length : newline + 1;
+            if (line === delimiter)
+                break;
+        }
+    }
+    return index;
+}
+/** Recognise a heredoc operator (`<<`, `<<-`) at `open`, returning its delimiter and where the delimiter word ends. */
+function heredocAt(source, open) {
+    if (source[open] !== "<" || source[open + 1] !== "<" || source[open + 2] === "<")
+        return undefined;
+    const stripTabs = source[open + 2] === "-";
+    let index = open + (stripTabs ? 3 : 2);
+    while (source[index] === " " || source[index] === "\t")
+        index++;
+    let delimiter = "";
+    while (index < source.length) {
+        const char = source[index];
+        if (char === "'") {
+            const close = source.indexOf("'", index + 1);
+            const end = close === -1 ? source.length : close;
+            delimiter += source.slice(index + 1, end);
+            index = close === -1 ? source.length : close + 1;
+            continue;
+        }
+        if (char === '"') {
+            index++;
+            while (index < source.length && source[index] !== '"') {
+                if (source[index] === "\\" && index + 1 < source.length && '"\\$`\n'.includes(source[index + 1])) {
+                    if (source[index + 1] !== "\n")
+                        delimiter += source[index + 1];
+                    index += 2;
+                    continue;
+                }
+                delimiter += source[index];
+                index++;
+            }
+            if (index < source.length)
+                index++;
+            continue;
+        }
+        if (char === "\\" && index + 1 < source.length) {
+            if (source[index + 1] !== "\n")
+                delimiter += source[index + 1];
+            index += 2;
+            continue;
+        }
+        if (char === " " || char === "\t" || char === "\n" || char === "\r" || char === ";" || char === "&" || char === "|" || char === "(" || char === ")" || char === "<" || char === ">")
+            break;
+        delimiter += char;
+        index++;
+    }
+    return { heredoc: { delimiter, stripTabs }, end: index };
+}
 /** Extract the balanced parenthesised text starting at `open` (the index of `(`). */
 function extractParen(source, open) {
     let depth = 0;
     let index = open;
     let quote = null;
+    const heredocs = [];
     while (index < source.length) {
         const char = source[index];
         if (quote === "'") {
@@ -44,14 +109,24 @@ function extractParen(source, open) {
             continue;
         }
         if (char === "`") {
-            index++;
-            while (index < source.length && source[index] !== "`") {
-                if (source[index] === "\\" && index + 1 < source.length)
-                    index++;
-                index++;
+            index = extractBacktick(source, index).end;
+            continue;
+        }
+        if (char === "#" && (index === open + 1 || " \t\n;&|()".includes(source[index - 1]))) {
+            const newline = source.indexOf("\n", index);
+            index = newline === -1 ? source.length : newline;
+            continue;
+        }
+        if (char === "<" && source[index + 1] === "<") {
+            const heredoc = heredocAt(source, index);
+            if (heredoc) {
+                heredocs.push(heredoc.heredoc);
+                index = heredoc.end;
+                continue;
             }
-            if (index < source.length)
-                index++;
+        }
+        if (char === "\n" && heredocs.length > 0) {
+            index = skipHeredocs(source, index + 1, heredocs);
             continue;
         }
         if (char === "(") {
@@ -72,13 +147,54 @@ function extractParen(source, open) {
 }
 function extractBacktick(source, open) {
     let index = open + 1;
+    let quote = null;
+    const heredocs = [];
     while (index < source.length) {
-        if (source[index] === "\\" && index + 1 < source.length) {
+        const char = source[index];
+        if (quote === "'") {
+            if (char === "'")
+                quote = null;
+            index++;
+            continue;
+        }
+        if (quote === '"') {
+            if (char === "\\" && index + 1 < source.length)
+                index += 2;
+            else {
+                if (char === '"')
+                    quote = null;
+                index++;
+            }
+            continue;
+        }
+        if (char === "\\" && index + 1 < source.length) {
             index += 2;
             continue;
         }
-        if (source[index] === "`")
+        if (char === "'" || char === '"') {
+            quote = char;
+            index++;
+            continue;
+        }
+        if (char === "`")
             return { inner: source.slice(open + 1, index), end: index + 1 };
+        if (char === "#" && (index === open + 1 || " \t\n;&|()".includes(source[index - 1]))) {
+            const newline = source.indexOf("\n", index);
+            index = newline === -1 ? source.length : newline;
+            continue;
+        }
+        if (char === "<" && source[index + 1] === "<") {
+            const heredoc = heredocAt(source, index);
+            if (heredoc) {
+                heredocs.push(heredoc.heredoc);
+                index = heredoc.end;
+                continue;
+            }
+        }
+        if (char === "\n" && heredocs.length > 0) {
+            index = skipHeredocs(source, index + 1, heredocs);
+            continue;
+        }
         index++;
     }
     return { inner: source.slice(open + 1), end: source.length };
@@ -133,18 +249,7 @@ function parse(command, capturedContext) {
         }
     };
     const consumeHeredocs = () => {
-        while (heredocs.length > 0) {
-            const { delimiter, stripTabs } = heredocs.shift();
-            while (index < command.length) {
-                const newline = command.indexOf("\n", index);
-                const lineEnd = newline === -1 ? command.length : newline;
-                const raw = command.slice(index, lineEnd).replace(/\r$/, "");
-                const line = stripTabs ? raw.replace(/^\t+/, "") : raw;
-                index = newline === -1 ? command.length : newline + 1;
-                if (line === delimiter)
-                    break;
-            }
-        }
+        index = skipHeredocs(command, index, heredocs);
     };
     const isCapturingAssignment = () => {
         if (capturedContext)

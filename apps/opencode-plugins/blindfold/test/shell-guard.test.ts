@@ -73,6 +73,7 @@ const REFUSED = [
   "aws secretsmanager get-secret-value --secret-id x 2>/dev/null",
   "aws secretsmanager get-secret-value --secret-id x | jq .SecretString",
   "echo V=$(aws secretsmanager get-secret-value --secret-id x)",
+  "cat > f <<'EOF'\nhello\nEOF\ncat ~/.npmrc",
 ]
 
 const ALLOWED = [
@@ -82,7 +83,13 @@ const ALLOWED = [
   "echo 'aws secretsmanager get-secret-value --secret-id x'",
   "echo \"aws secretsmanager get-secret-value --secret-id x\" > notes.md",
   "cat > notes.md <<'EOF'\ncat ~/.npmrc\nEOF",
+  "cat > notes.md <<\"EOF\"\ncat ~/.npmrc\nEOF",
   "cat > notes.md <<EOF\ncat ~/.npmrc\nEOF",
+  "cd /tmp/x; cat > os.sh <<'EOF'\n#!/bin/bash\nset -e\nS=$(aws secretsmanager get-secret-value --profile p --region r --secret-id x --query SecretString --output text)\nU=$(echo \"$S\" | python3 -c \"import json,sys; print(1)\")\nEOF",
+  "cat > notes.md <<-EOF\n\tcat ~/.npmrc\n\tEOF",
+  "cat > a.sh <<'EOF'\ncat ~/.npmrc\nEOF\ncat > b.sh <<'EOF'\ncat ~/.aws/credentials\nEOF",
+  "cat > a.sh <<'EOF'\ncat ~/.npmrc\nEOF\ncat > b.sh <<EOF\ncat ~/.ssh/id_rsa\nEOF",
+  "x=$(cat <<'EOF'\n) cat ~/.npmrc\nEOF\n)",
   "cat > .env <<'EOF'\nTOKEN=x\nEOF",
   "echo \"cat .env\" > docs/task.md",
   "echo \"security find-generic-password -w\" > notes.md",
