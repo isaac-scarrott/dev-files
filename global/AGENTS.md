@@ -13,3 +13,8 @@
 ## AWS credentials
 
 - If AWS credentials are expired/missing, refresh them yourself with `aws sso login` (e.g. `aws sso login --profile holibob` on Holibob work) — don't stop to ask me.
+
+## Browser
+
+- Use the `browse` MCP (`execute`, `status`, `tabs`) as the default browser automation tool rather than T3's built-in `preview_*` browser (which is disabled).
+- Use the `ardia` skill when a task needs the user's own Ardia browser tabs, cookies, or existing logins.

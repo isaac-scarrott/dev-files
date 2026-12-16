@@ -9,6 +9,8 @@ const clock = { now: () => Date.now() };
 export default Plugin.define({
     id: "scheduler",
     async setup(ctx) {
+        if (process.env.T3CODE_CLI_PATH || process.env.T3CODE_DESKTOP_HOST_SCOPE || process.env.T3CODE_THREAD_ID)
+            return;
         const options = parseOptions(ctx.options);
         const log = createLog(options.logDir, clock.now);
         // Registered below; until then (and after the cleanup starts) there is nowhere to send.

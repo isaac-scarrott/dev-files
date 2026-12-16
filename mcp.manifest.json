@@ -1,9 +1,10 @@
 {
-  "_comment": "Canonical MCP server manifest — single source of truth. Run scripts/gen-mcp.sh to render per-tool config. targets: claude-personal | claude-holibob | opencode | codex, or a key of opencodeProjects (OpenCode config written to <dir>/.opencode/opencode.json for each listed dir, so the server loads only in sessions under it). Do NOT put secrets here; use env substitution if ever needed. agentOnly: OpenCode agent that alone may use the server's tools; gen-mcp denies <server>_* for every other agent.",
+  "_comment": "Canonical MCP server manifest — single source of truth. Run scripts/gen-mcp.sh to render per-tool config. targets: claude-personal | claude-holibob | opencode | codex | antigravity, or a key of opencodeProjects (OpenCode config written to <dir>/.opencode/opencode.json for each listed dir, so the server loads only in sessions under it). Do NOT put secrets here; use env substitution if ever needed. agentOnly: OpenCode agent that alone may use the server's tools; gen-mcp denies <server>_* for every other agent.",
   "opencodeProjects": {
     "opencode-holibob": [
       "~/git/holibob",
-      "~/Library/Application Support/Synth/worktrees/holibob-e1b80ad7"
+      "~/Library/Application Support/Synth/worktrees/holibob-e1b80ad7",
+      "~/git/holibob-product-feedback"
     ]
   },
   "servers": {
@@ -13,7 +14,18 @@
       "targets": [
         "claude-personal",
         "opencode",
-        "codex"
+        "codex",
+        "antigravity"
+      ]
+    },
+    "paper-remote": {
+      "transport": "http",
+      "url": "https://mcp.paper.design",
+      "targets": [
+        "claude-personal",
+        "opencode",
+        "codex",
+        "antigravity"
       ]
     },
     "mobbin": {
@@ -22,7 +34,8 @@
       "targets": [
         "claude-personal",
         "opencode",
-        "codex"
+        "codex",
+        "antigravity"
       ]
     },
     "linear-server": {
@@ -41,7 +54,53 @@
       "targets": [
         "claude-personal",
         "opencode",
-        "codex"
+        "codex",
+        "antigravity"
+      ]
+    },
+    "elm": {
+      "transport": "http",
+      "url": "https://mcp.lifecycle-manager.holibob.tech/mcp",
+      "targets": [
+        "claude-personal",
+        "opencode",
+        "codex",
+        "antigravity"
+      ]
+    },
+    "rea": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "rea-agents@6.7.0",
+        "mcp"
+      ],
+      "env": {
+        "GHIDRA_INSTALL_DIR": "/Users/isaac/tools/ghidra-12.1.4/app/ghidra_12.1.4_PUBLIC",
+        "JAVA_HOME": "/opt/homebrew/opt/openjdk"
+      },
+      "targets": [
+        "claude-personal",
+        "opencode",
+        "codex",
+        "antigravity"
+      ]
+    },
+    "browse": {
+      "transport": "stdio",
+      "command": "~/.local/bin/browse",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "OPENCODE_BROWSER_RUNTIME": "auto-update"
+      },
+      "targets": [
+        "claude-personal",
+        "opencode",
+        "codex",
+        "antigravity"
       ]
     },
     "redshift": {
@@ -58,8 +117,10 @@
       "targets": [
         "claude-holibob",
         "opencode-holibob",
-        "codex"
-      ]
+        "codex",
+        "antigravity"
+      ],
+      "opencodeProtocol": "2026-07-28"
     },
     "datadog-mcp": {
       "transport": "http",
@@ -67,7 +128,8 @@
       "targets": [
         "claude-holibob",
         "opencode-holibob",
-        "codex"
+        "codex",
+        "antigravity"
       ]
     }
   }

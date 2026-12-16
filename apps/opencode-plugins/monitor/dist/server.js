@@ -13,6 +13,8 @@ const METADATA_KEY = "monitor";
 export default Plugin.define({
     id: "monitor",
     async setup(ctx) {
+        if (process.env.T3CODE_CLI_PATH || process.env.T3CODE_DESKTOP_HOST_SCOPE || process.env.T3CODE_THREAD_ID)
+            return;
         const options = parseOptions(ctx.options);
         const log = createLog(options.logDir, () => Date.now());
         const store = {

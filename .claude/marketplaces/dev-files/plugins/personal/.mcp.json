@@ -3,6 +3,10 @@
     "type": "http",
     "url": "http://127.0.0.1:29979/mcp"
   },
+  "paper-remote": {
+    "type": "http",
+    "url": "https://mcp.paper.design"
+  },
   "mobbin": {
     "type": "http",
     "url": "https://api.mobbin.com/mcp"
@@ -10,5 +14,32 @@
   "ticktick": {
     "type": "http",
     "url": "https://mcp.ticktick.com"
+  },
+  "elm": {
+    "type": "http",
+    "url": "https://mcp.lifecycle-manager.holibob.tech/mcp"
+  },
+  "rea": {
+    "type": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "rea-agents@6.7.0",
+      "mcp"
+    ],
+    "env": {
+      "GHIDRA_INSTALL_DIR": "/Users/isaac/tools/ghidra-12.1.4/app/ghidra_12.1.4_PUBLIC",
+      "JAVA_HOME": "/opt/homebrew/opt/openjdk"
+    }
+  },
+  "browse": {
+    "type": "stdio",
+    "command": "/Users/isaac/.local/bin/browse",
+    "args": [
+      "mcp"
+    ],
+    "env": {
+      "OPENCODE_BROWSER_RUNTIME": "auto-update"
+    }
   }
 }
