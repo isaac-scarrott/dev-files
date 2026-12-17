@@ -48,4 +48,12 @@
   "preview_tabs": {
     "enabled": true,
   },
+  "context_servers": {
+    "browse": {
+      "command": "/Users/isaac/.local/bin/browse",
+      "args": [
+        "mcp"
+      ]
+    }
+  },
 }
