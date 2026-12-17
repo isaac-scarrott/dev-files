@@ -3,6 +3,10 @@
 - Always build code cleanly, modularly, and with proper architecture and separation of concerns. Never simply bolt on a feature because I asked for it.
 - If you can't find an easy way to build it naturally, and you'd recommend a refactor to make the whole thing clean, stop before starting the work and say so.
 
+## Messages to me
+
+- Start every reply with two or three plain lines on what happened and what you need from me. Put detail after that, and keep it short: I skim long messages.
+
 ## Sub-agents
 
 - Implementation goes to the `general` agent on `opencode-go/deepseek-v4.1-flash`, as a defined problem with a defined output. Be strict about scope.
