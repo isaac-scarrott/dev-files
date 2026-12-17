@@ -1,9 +1,12 @@
 // The skill's one Paper MCP client. Remote (`https://mcp.paper.design`) by default, with OAuth
-// device sign-in cached under `${XDG_CONFIG_HOME:-~/.config}/paper-skill/auth.json`; `PAPER_MCP=local`
-// talks to Paper desktop's local endpoint (http://127.0.0.1:29979/mcp) with no auth.
+// authorization-code + PKCE sign-in (loopback redirect, browser opened) cached under
+// `${XDG_CONFIG_HOME:-~/.config}/paper-skill/auth.json`; `PAPER_MCP=local` talks to Paper
+// desktop's local endpoint (http://127.0.0.1:29979/mcp) with no auth.
 // Node built-ins and global fetch only.
 import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -16,15 +19,17 @@ const LOCAL = ["127.0.0.1", "localhost", "[::1]"].includes(new URL(PAPER_MCP).ho
 const AUTH_FILE = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "paper-skill", "auth.json");
 const PROTOCOL_VERSION = "2025-03-26";
 const CLIENT_NAME = "paper-skill";
-const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+const CALLBACK_PATH = "/callback";
+const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const b64u = (buf) => buf.toString("base64url");
 
 // ---------- auth (remote only) ----------
-let auth = null; // { issuer, client_id, access_token, refresh_token, expires_at (ms) }
+let auth = null; // { issuer, client_id, redirect_uri, access_token, refresh_token, expires_at (ms) }
 let authLoaded = false;
 let authMeta = null; // authorization server metadata, discovered once per process
 let tokenPromise = null; // one token acquisition at a time
-let deviceFlowUsed = false; // the interactive sign-in runs at most once per process
+let signInUsed = false; // the interactive sign-in runs at most once per process
 
 function loadAuth() {
     if (authLoaded) return auth;
@@ -74,27 +79,70 @@ async function discover() {
     if (!issuer) throw new Error(`Paper protected-resource metadata (${metaUrl}) names no authorization server`);
     const asMeta = await getJson(`${issuer.replace(/\/+$/, "")}/.well-known/oauth-authorization-server`, "authorization-server metadata");
     const meta = { ...asMeta, issuer: asMeta.issuer ?? issuer };
-    for (const k of ["device_authorization_endpoint", "token_endpoint"]) if (!meta[k]) throw new Error(`Paper authorization server metadata lacks ${k}`);
+    for (const k of ["authorization_endpoint", "token_endpoint"]) if (!meta[k]) throw new Error(`Paper authorization server metadata lacks ${k}`);
     authMeta = meta;
     return meta;
 }
 
-/** Dynamic client registration (public client, device_code + refresh_token), persisted before sign-in. */
-async function ensureClient(meta) {
-    loadAuth();
-    if (auth.client_id && auth.issuer === meta.issuer) return auth.client_id;
+/** Dynamic client registration (public client, authorization_code + refresh_token), bound to `redirectUri`. */
+async function registerClient(meta, redirectUri) {
     if (!meta.registration_endpoint) throw new Error("Paper authorization server offers no registration_endpoint");
-    // The server requires a non-empty redirect_uris even for a device-flow client, which never redirects.
-    const body = { client_name: CLIENT_NAME, grant_types: [DEVICE_GRANT, "refresh_token"], token_endpoint_auth_method: "none", redirect_uris: ["http://127.0.0.1/callback"] };
+    const body = {
+        client_name: CLIENT_NAME,
+        redirect_uris: [redirectUri],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+    };
     const reg = await getJson(meta.registration_endpoint, `client registration: POST ${JSON.stringify(body)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(body),
     });
     if (!reg.client_id) throw new Error(`Paper client registration returned no client_id: ${JSON.stringify(reg).slice(0, 300)}`);
-    auth = { issuer: meta.issuer, client_id: reg.client_id };
-    saveAuth();
     return reg.client_id;
+}
+
+function listenLoopback(port) {
+    const server = createServer();
+    return new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, "127.0.0.1", () => { server.off("error", reject); resolve(server); });
+    });
+}
+
+/** Bind the loopback callback server: reuse the saved client's redirect port if free, else a fresh port and client. */
+async function prepareRedirect(meta) {
+    loadAuth();
+    let server = null;
+    let redirectUri = null;
+    let clientId = null;
+    if (auth.client_id && auth.issuer === meta.issuer && typeof auth.redirect_uri === "string") {
+        let saved = null;
+        try { saved = new URL(auth.redirect_uri); } catch {}
+        if (saved && saved.protocol === "http:" && saved.hostname === "127.0.0.1" && saved.pathname === CALLBACK_PATH && Number(saved.port) > 0) {
+            try {
+                server = await listenLoopback(Number(saved.port));
+                redirectUri = `http://127.0.0.1:${server.address().port}${CALLBACK_PATH}`;
+                clientId = auth.client_id;
+            } catch {
+                server = null; // port busy (or unusable): register a new client on a free port
+            }
+        }
+    }
+    if (!server) {
+        server = await listenLoopback(0);
+        redirectUri = `http://127.0.0.1:${server.address().port}${CALLBACK_PATH}`;
+        try {
+            clientId = await registerClient(meta, redirectUri);
+        } catch (e) {
+            server.close();
+            throw e;
+        }
+        auth = { issuer: meta.issuer, client_id: clientId, redirect_uri: redirectUri };
+        saveAuth();
+    }
+    return { server, redirectUri, clientId };
 }
 
 function storeTokens(meta, tok) {
@@ -102,6 +150,7 @@ function storeTokens(meta, tok) {
     auth = {
         issuer: meta.issuer,
         client_id: auth.client_id,
+        ...(auth.redirect_uri ? { redirect_uri: auth.redirect_uri } : {}),
         access_token: tok.access_token,
         ...(refresh ? { refresh_token: refresh } : {}),
         expires_at: Date.now() + Number(tok.expires_in ?? 3600) * 1000,
@@ -109,41 +158,75 @@ function storeTokens(meta, tok) {
     saveAuth();
 }
 
-/** OAuth 2.0 device authorization grant (RFC 8628); prints the sign-in link to stderr only. */
-async function deviceFlow(meta) {
-    if (deviceFlowUsed) throw new Error("Paper rejected the sign-in token and this process already signed in once; run the command again");
-    deviceFlowUsed = true;
-    const clientId = await ensureClient(meta);
-    const form = new URLSearchParams({ client_id: clientId, scope: "openid offline_access", resource: PAPER_MCP });
-    const da = await getJson(meta.device_authorization_endpoint, `device authorization: POST ${form.toString()}`, {
+/** OAuth 2.0 authorization code + PKCE (S256) on a loopback redirect; prints the sign-in link to stderr only. */
+async function signIn(meta) {
+    if (signInUsed) throw new Error("Paper rejected the sign-in token and this process already signed in once; run the command again");
+    signInUsed = true;
+    const { server, redirectUri, clientId } = await prepareRedirect(meta);
+    const verifier = b64u(randomBytes(32));
+    const state = b64u(randomBytes(16));
+    const url = new URL(meta.authorization_endpoint);
+    const params = {
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        code_challenge: b64u(createHash("sha256").update(verifier).digest()),
+        code_challenge_method: "S256",
+        scope: "openid offline_access",
+        state,
+        resource: PAPER_MCP,
+    };
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+    let code;
+    try {
+        code = await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => finish(reject, new Error("Paper sign-in timed out after 5 minutes waiting for the browser callback; run the command again")), SIGN_IN_TIMEOUT_MS);
+            function finish(fn, value) {
+                clearTimeout(timer);
+                server.off("request", onRequest);
+                fn(value);
+            }
+            function onRequest(req, res) {
+                const reply = (status, body) => {
+                    res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+                    res.end(body);
+                };
+                const reqUrl = new URL(req.url, redirectUri);
+                if (reqUrl.pathname !== CALLBACK_PATH) return reply(404, "Not found");
+                const q = reqUrl.searchParams;
+                if (q.get("state") !== state) {
+                    reply(400, "Paper sign-in failed: state mismatch. Return to the terminal and run the command again.");
+                    return finish(reject, new Error("Paper sign-in failed: callback state did not match"));
+                }
+                if (q.get("error")) {
+                    const desc = q.get("error_description") ? ` (${q.get("error_description")})` : "";
+                    reply(400, `Paper sign-in failed: ${q.get("error")}${desc}`);
+                    return finish(reject, new Error(`Paper sign-in failed: ${q.get("error")}${desc}`));
+                }
+                const c = q.get("code");
+                if (!c) {
+                    reply(400, "Paper sign-in failed: callback carried no code.");
+                    return finish(reject, new Error("Paper sign-in failed: callback carried no code"));
+                }
+                reply(200, "Signed in to Paper. You can close this tab.");
+                finish(resolve, c);
+            }
+            server.on("request", onRequest);
+            process.stderr.write(`Sign in to Paper: ${url.href}\n`);
+            try { spawn("open", [url.href], { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch {}
+        });
+    } finally {
+        server.close();
+        server.closeAllConnections?.();
+    }
+    const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier, resource: PAPER_MCP });
+    const tok = await getJson(meta.token_endpoint, "sign-in token exchange", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
         body: form,
     });
-    const url = da.verification_uri_complete ?? da.verification_uri;
-    if (!da.device_code || !da.user_code || !url) throw new Error(`Paper device authorization returned an incomplete response: ${JSON.stringify(da).slice(0, 300)}`);
-    process.stderr.write(`Sign in to Paper: ${url}  (code ${da.user_code})\n`);
-    try { spawn("open", [url], { stdio: "ignore", detached: true }).on("error", () => {}).unref(); } catch {}
-    let interval = Number(da.interval ?? 5);
-    const deadline = Date.now() + Number(da.expires_in ?? 600) * 1000;
-    for (;;) {
-        if (Date.now() + interval * 1000 > deadline) throw new Error("Paper sign-in expired (device code timed out); run the command again");
-        await sleep(interval * 1000);
-        const poll = new URLSearchParams({ grant_type: DEVICE_GRANT, device_code: da.device_code, client_id: clientId, resource: PAPER_MCP });
-        let res, text, j = null;
-        try { res = await fetch(meta.token_endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: poll }); text = await res.text(); } catch (e) {
-            throw new Error(`Paper token request failed: ${meta.token_endpoint}: ${e.cause?.message ?? e.message}`);
-        }
-        try { j = JSON.parse(text); } catch {}
-        if (res.ok && j?.access_token) { storeTokens(meta, j); return; }
-        const err = j?.error;
-        if (err === "authorization_pending") continue;
-        if (err === "slow_down") { interval = j?.interval != null ? Number(j.interval) : interval + 5; continue; }
-        if (err === "expired_token") throw new Error("Paper sign-in expired (device code timed out); run the command again");
-        if (err === "access_denied") throw new Error("Paper sign-in was denied");
-        const desc = j?.error_description ? ` (${j.error_description})` : "";
-        throw new Error(`Paper sign-in failed: POST ${meta.token_endpoint} → HTTP ${res.status} ${String(err ?? text).slice(0, 300)}${desc}`);
-    }
+    if (!tok.access_token) throw new Error(`Paper sign-in token response had no access_token: ${JSON.stringify(tok).slice(0, 300)}`);
+    storeTokens(meta, tok);
 }
 
 async function refresh(meta) {
@@ -157,7 +240,7 @@ async function refresh(meta) {
     return true;
 }
 
-/** A usable access token: cached until 60 s before expiry, refreshed, else device flow. */
+/** A usable access token: cached until 60 s before expiry, refreshed, else browser sign-in. */
 async function accessToken() {
     if (LOCAL) return null;
     if (tokenPromise) return tokenPromise;
@@ -170,24 +253,25 @@ async function accessToken() {
             delete a.access_token; delete a.refresh_token; delete a.expires_at;
             saveAuth();
         }
-        await deviceFlow(meta);
+        await signIn(meta);
         return auth.access_token;
     })().finally(() => { tokenPromise = null; });
     return tokenPromise;
 }
 
-/** A call got 401: drop the cached token and sign in again (device flow once per process). */
+/** A call got 401: drop the cached token and sign in again (interactive sign-in once per process). */
 async function signInAgain() {
     if (tokenPromise) await tokenPromise.catch(() => {});
     const meta = await discover();
     auth = loadAuth();
     delete auth.access_token; delete auth.refresh_token; delete auth.expires_at;
     saveAuth();
-    await deviceFlow(meta);
+    await signIn(meta);
 }
 
 // ---------- MCP wire protocol ----------
-let session = null; // mcp-session-id
+let session = null; // mcp-session-id, when the server gives one
+let initialized = false; // initialize + notifications/initialized have succeeded
 let initPromise = null;
 let protocolVersion = PROTOCOL_VERSION;
 let nextId = 1;
@@ -217,6 +301,7 @@ async function rpc(method, params, isNotification = false) {
             if (res.status === 404 && !sessionRetried && method !== "initialize" && !method.startsWith("notifications/")) {
                 sessionRetried = true;
                 session = null;
+                initialized = false;
                 await initialize();
                 continue;
             }
@@ -232,6 +317,7 @@ async function rpc(method, params, isNotification = false) {
             if (!sessionRetried && method !== "initialize" && !method.startsWith("notifications/") && /session/i.test(m) && /(expired|not found|invalid|unknown|terminated|closed)/i.test(m)) {
                 sessionRetried = true;
                 session = null;
+                initialized = false;
                 await initialize();
                 continue;
             }
@@ -243,10 +329,11 @@ async function rpc(method, params, isNotification = false) {
 }
 
 async function initialize() {
-    if (session || initPromise) return initPromise ?? undefined;
+    if (initialized || initPromise) return initPromise ?? undefined;
     initPromise = (async () => {
         await rpc("initialize", { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: CLIENT_NAME, version: "1" } });
         await rpc("notifications/initialized", {}, true);
+        initialized = true;
     })().finally(() => { initPromise = null; });
     return initPromise;
 }
