@@ -90,3 +90,5 @@ One dated line per fix to `serialise.js`, `simplify.mjs`, `snap.mjs`, `canvas.mj
 - fidelity: a text is a block of inline content, styled by the innermost element wrapping all of it (captures hold "<b>2</b> hr 30 min" as one layer; reading each element's own text reported every duration and price as reworded).
 - fidelity: text edges come from the text nodes' own boxes (a padded button on the page against a bare text layer in the frame read as a 15px margin difference), and margins are compared only at the ends of a row (a card moving one cell read as a 356px margin change).
 - fidelity: `line-height: normal` is compared by the height of the line the browser drew.
+
+- transfer: Paper renamed get_jsx's `format: "inline-styles"` to `styles: "inline"` (Dec 2026); the old key is rejected as unrecognised.

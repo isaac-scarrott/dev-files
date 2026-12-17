@@ -402,7 +402,7 @@ function inlineTokens(root, srcTokens, inline) {
 
 /** A frame's export as a tree, every design token replaced by its value (fidelity.mjs lays it out in a browser). */
 export async function exportFrame(fileId, nodeId) {
-    const jsx = await tool("get_jsx", { fileId, nodeId, format: "inline-styles" });
+    const jsx = await tool("get_jsx", { fileId, nodeId, styles: "inline" });
     if (typeof jsx !== "string") throw new Error(`get_jsx(${nodeId}) returned no JSX`);
     const tree = parseJsx(jsx);
     const tokens = new Map((await tool("get_tokens", { fileId })).tokens.map((t) => [t.name, t]));
@@ -486,7 +486,7 @@ async function copy() {
 
     // Export everything before the first write, so a failed export leaves the target untouched.
     for (const s of sources) {
-        s.jsx = await tool("get_jsx", { fileId: from, nodeId: s.id, format: "inline-styles" });
+        s.jsx = await tool("get_jsx", { fileId: from, nodeId: s.id, styles: "inline" });
         if (typeof s.jsx !== "string") throw new Error(`get_jsx(${s.id}) returned no JSX`);
         s.tree = parseJsx(s.jsx);
         s.reference = parseJsx(s.jsx);
@@ -559,7 +559,7 @@ async function copy() {
             const pendingImages = (jsx) => (jsx.match(/file-assets\/[^)'"]+/g) ?? []).filter((u) => u.endsWith(".tmp") || u.startsWith(`file-assets/${from}/`)).length;
             let copyJsx;
             for (let wait = 0; ; wait += 2) {
-                copyJsx = await tool("get_jsx", { fileId: to, nodeId: board.id, format: "inline-styles" });
+                copyJsx = await tool("get_jsx", { fileId: to, nodeId: board.id, styles: "inline" });
                 if (!pendingImages(copyJsx) || wait >= IMAGE_WAIT) break;
                 await new Promise((r) => setTimeout(r, 2000));
             }
