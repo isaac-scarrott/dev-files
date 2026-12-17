@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Cheap reads, bulk edits and verification of a Paper canvas, through Paper desktop's local MCP
-// endpoint. Output is compact text, one line per thing, so a page costs a few hundred tokens.
+// Cheap reads, bulk edits and verification of a Paper canvas, through the Paper MCP (remote by
+// default; `PAPER_MCP=local` uses the desktop app). Output is compact text, one line per thing, so a
+// page costs a few hundred tokens.
 //
 //   node canvas.mjs boards [--file F] [--page P] [--name "<glob>"]      id, name, w×h, x,y per artboard (pages first)
 //   node canvas.mjs size [--file F] [--exact]                            per page: frames, layers, ~bytes; then the file total

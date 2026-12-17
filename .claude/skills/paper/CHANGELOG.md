@@ -92,3 +92,4 @@ One dated line per fix to `serialise.js`, `simplify.mjs`, `snap.mjs`, `canvas.mj
 - fidelity: `line-height: normal` is compared by the height of the line the browser drew.
 
 - transfer: Paper renamed get_jsx's `format: "inline-styles"` to `styles: "inline"` (Dec 2026); the old key is rejected as unrecognised.
+- lib, transfer: scripts use Paper's remote MCP (`https://mcp.paper.design`) by default — OAuth device sign-in on first run, token cached in `${XDG_CONFIG_HOME:-~/.config}/paper-skill/auth.json` — so the desktop app can be closed; `PAPER_MCP=local` keeps the desktop endpoint. Remote has no open file, so `--file` is required. `paper-mcp.mjs` is the one client (session, SSE, retry, auth).

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Copy or move top-level frames between Paper files (Paper's own tools only move within a file).
 // Each frame is exported with get_jsx (inline styles), rebuilt as HTML and written into a new
-// artboard in the target file through Paper desktop's local MCP endpoint, so the markup never
-// passes through the agent's context.
+// artboard in the target file through the Paper MCP (`paper-mcp.mjs`: remote by default,
+// `PAPER_MCP=local` for the desktop app), so the markup never passes through the agent's context.
 //
 //   node transfer.mjs copy --from-file <fileId> (--nodes id1,id2 | --page <pageId>) --to-file <fileId> --to-page <pageId>
 //        --keep-position  same canvas x/y as the source (default: same arrangement, placed right of the target page's content)
@@ -18,8 +18,8 @@
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { callTool } from "./paper-mcp.mjs";
 
-const PAPER_MCP = process.env.PAPER_MCP ?? "http://127.0.0.1:29979/mcp";
 const CHUNK = Number(process.env.PAPER_CHUNK ?? 200_000);
 const PLACE_GAP = 240;
 const IMAGE_WAIT = Number(process.env.PAPER_IMAGE_WAIT ?? 90); // seconds to wait for image fills to upload
@@ -34,34 +34,10 @@ for (let i = 0; i < rest.length; i++) {
     else { args[key] = next; i++; }
 }
 
-// ---------- Paper MCP (same wire protocol as snap.mjs) ----------
-let paperSession = null;
-async function paper(method, params, isNotification = false) {
-    const headers = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
-    if (paperSession) headers["mcp-session-id"] = paperSession;
-    const body = isNotification ? { jsonrpc: "2.0", method, params } : { jsonrpc: "2.0", id: Date.now(), method, params };
-    const res = await fetch(PAPER_MCP, { method: "POST", headers, body: JSON.stringify(body) });
-    paperSession ??= res.headers.get("mcp-session-id");
-    if (isNotification) return null;
-    const text = await res.text();
-    const line = text.split("\n").filter((l) => l.startsWith("data:")).pop() ?? text;
-    const msg = JSON.parse(line.replace(/^data:\s*/, ""));
-    if (msg.error) throw new Error(`Paper ${method}: ${msg.error.message}`);
-    return msg.result;
-}
+// ---------- Paper MCP (paper-mcp.mjs) ----------
 async function tool(name, toolArgs) {
-    if (!paperSession) {
-        await paper("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "paper-transfer", version: "1" } });
-        await paper("notifications/initialized", {}, true);
-    }
-    let r, texts;
-    for (let attempt = 0; ; attempt++) {
-        r = await paper("tools/call", { name, arguments: toolArgs });
-        texts = (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text);
-        // Paper answers "taking longer than expected" while it digests a large write; reads are safe to repeat.
-        if (r.isError && name.startsWith("get_") && attempt < 12 && texts.some((t) => /taking longer than expected/i.test(t))) { await new Promise((res) => setTimeout(res, 10_000)); continue; }
-        break;
-    }
+    const r = await callTool(name, toolArgs);
+    const texts = (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text);
     if (r.isError) throw new Error(`${name}: ${texts.join(" ")}`);
     // Only the file being written to is guarded: a source at its limit must stay readable (and
     // deletable by --move).

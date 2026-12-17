@@ -1,12 +1,13 @@
 // Shared plumbing for the skill's scripts: argument parsing, the skill's own headless Chrome and a
-// DevTools Protocol session on it, and Paper desktop's local MCP endpoint.
+// DevTools Protocol session on it, and the Paper MCP client (`paper-mcp.mjs`: remote by default,
+// `PAPER_MCP=local` for the desktop app).
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { callTool } from "./paper-mcp.mjs";
 
 const CHROME = process.env.PAPER_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-export const PAPER_MCP = process.env.PAPER_MCP ?? "http://127.0.0.1:29979/mcp";
 
 export function parseArgs(rest) {
     const args = {};
@@ -129,29 +130,9 @@ export async function closeTab(session) {
 }
 
 // ---------- Paper MCP ----------
-let paperSession = null;
-async function paper(method, params, isNotification = false) {
-    const headers = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
-    if (paperSession) headers["mcp-session-id"] = paperSession;
-    const body = isNotification ? { jsonrpc: "2.0", method, params } : { jsonrpc: "2.0", id: Date.now(), method, params };
-    const res = await fetch(PAPER_MCP, { method: "POST", headers, body: JSON.stringify(body) });
-    paperSession ??= res.headers.get("mcp-session-id");
-    if (isNotification) return null;
-    const text = await res.text();
-    const line = text.split("\n").filter((l) => l.startsWith("data:")).pop() ?? text;
-    const msg = JSON.parse(line.replace(/^data:\s*/, ""));
-    if (msg.error) throw new Error(`Paper ${method}: ${msg.error.message}`);
-    return msg.result;
-}
-async function paperInit() {
-    if (paperSession) return;
-    await paper("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "paper-skill", version: "1" } });
-    await paper("notifications/initialized", {}, true);
-}
 /** The raw content blocks of a Paper tool call; throws on an error or the file-size warning. */
 export async function toolRaw(name, toolArgs) {
-    await paperInit();
-    const r = await paper("tools/call", { name, arguments: toolArgs });
+    const r = await callTool(name, toolArgs);
     const texts = (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text);
     if (r.isError) throw new Error(`${name}: ${texts.join(" ")}`);
     // Paper flags a file near its size limit in a text block; writing on risks losing data, so

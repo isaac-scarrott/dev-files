@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Web page → Paper artboards. A browser tab is driven over the Chrome DevTools Protocol,
-// serialise.js turns the page into Paper-ready HTML, and the HTML goes straight to Paper desktop's
-// local MCP endpoint, so it never passes through the agent's context.
+// serialise.js turns the page into Paper-ready HTML, and the HTML goes straight to the Paper MCP
+// (`paper-mcp.mjs`: remote by default, `PAPER_MCP=local` for the desktop app), so it never passes
+// through the agent's context.
 //
 //   node snap.mjs journey <journey.json> [--only "<screen glob>"] [--widths 390] [--dry-run [--mutate]] [--start <url>]   (schema: SNAPSHOT.md)
 //   node snap.mjs snap --url <url> --file F --page P --name "<artboard>"   (one capture; opens its own tab)
