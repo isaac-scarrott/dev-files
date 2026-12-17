@@ -146,6 +146,19 @@ bash "$fixture/scripts/gen-mcp.sh" > /dev/null
 expect "tool-owned server survives inside markers" "$(grep -c '^command = "tool-server"' "$HOME/.codex/config.toml")" "1"
 expect "tool-owned server environment survives" "$(grep -c '^EXAMPLE = "preserve-me"' "$HOME/.codex/config.toml")" "1"
 expect "Codex managed block not duplicated" "$(grep -c '^# >>> dev-files managed MCP' "$HOME/.codex/config.toml")" "1"
+# A retired server is deleted from every merged target, including a Codex table left outside the markers.
+jq '.retired = ["retired-srv"]' "$fixture/mcp.manifest.json" > "$SANDBOX/manifest.json" && cat "$SANDBOX/manifest.json" > "$fixture/mcp.manifest.json"
+jq '.mcp.servers["retired-srv"] = {type:"remote", url:"http://127.0.0.1:1/mcp"}' "$SANDBOX/opencode.json" > "$SANDBOX/oc.json" && cat "$SANDBOX/oc.json" > "$SANDBOX/opencode.json"
+printf '%s\n' '{"mcpServers":{"retired-srv":{"url":"http://127.0.0.1:1/mcp"}}}' > "$HOME/.gemini/config/mcp_config.json"
+sed -i '' '/^# >>> dev-files managed MCP/i\
+[mcp_servers.retired-srv]\
+url = "http://127.0.0.1:1/mcp"\
+' "$HOME/.codex/config.toml"
+bash "$fixture/scripts/gen-mcp.sh" > /dev/null
+expect "retired server removed from OpenCode" "$(jq -r '.mcp.servers["retired-srv"] // "absent"' "$SANDBOX/opencode.json")" "absent"
+expect "retired server removed from Codex" "$(grep -c '^\[mcp_servers.retired-srv\]' "$HOME/.codex/config.toml" || true)" "0"
+expect "retired server removed from Antigravity" "$(jq -r '.mcpServers["retired-srv"] // "absent"' "$HOME/.gemini/config/mcp_config.json")" "absent"
+expect "tool-owned server survives retirement" "$(grep -c '^command = "tool-server"' "$HOME/.codex/config.toml")" "1"
 rm "$HOME/.config/opencode/opencode.json" "$HOME/.codex/config.toml"
 bash "$fixture/scripts/gen-mcp.sh" > /dev/null
 expect "fresh OpenCode config rendered" "$(jq '.mcp | length' "$HOME/.config/opencode/opencode.json")" \

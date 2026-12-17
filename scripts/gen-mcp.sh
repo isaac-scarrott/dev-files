@@ -75,6 +75,11 @@ ANTIGRAVITY_SHAPE='map_values(
        + (if (.env // {} | length) > 0 then {env:.env} else {} end)
   end)'
 
+# Names this script owns in merged configs: every server, plus retired ones so they get deleted.
+owned_names() {
+  jq '(.servers | keys) + (.retired // [])' "$MANIFEST"
+}
+
 servers_for() { # <target>
   jq --arg t "$1" '.servers | with_entries(select(.value.targets | index($t)))' "$MANIFEST"
 }
@@ -93,7 +98,7 @@ OC="$HOME/.config/opencode/opencode.json"
 if [ -f "$OC" ]; then
   mcp="$(servers_for "opencode" | jq --arg home "$HOME" "$OPENCODE_SHAPE")"
   # Own only the manifest's names; servers other installers add stay.
-  names="$(jq '.servers | keys' "$MANIFEST")"
+  names="$(owned_names)"
   content="$(jq --argjson mcp "$mcp" --argjson names "$names" '
     def unowned: with_entries(select(.key as $k | $names | index($k) | not));
     if .mcp.servers? then .mcp = (.mcp | unowned) | .mcp.servers = (.mcp.servers | unowned) + $mcp
@@ -130,15 +135,21 @@ block="$(servers_for "codex" | jq -r --arg home "$HOME" "$CODEX_TOML")"
 if [ -f "$CODEX" ]; then
   # Codex may insert its own servers inside our markers. Move those tables outside
   # the managed block rather than deleting them on the next generation.
-  names="$(jq -r '.servers | keys | join(" ")' "$MANIFEST")"
-  body="$(awk -v s="$CX_START" -v e="$CX_END" -v names="$names" '
-    BEGIN { split(names, list, " "); for (i in list) managed[list[i]]=1 }
-    $0==s { inblk=1; keep=0; next }
-    $0==e { inblk=0; next }
-    inblk && /^\[mcp_servers\./ {
+  names="$(owned_names | jq -r 'join(" ")')"
+  retired="$(jq -r '(.retired // []) | join(" ")' "$MANIFEST")"
+  # A retired server's tables go wherever they sit (an earlier run may have moved them out of the block).
+  body="$(awk -v s="$CX_START" -v e="$CX_END" -v names="$names" -v retired="$retired" '
+    BEGIN { split(names, list, " "); for (i in list) managed[list[i]]=1
+            split(retired, rlist, " "); for (i in rlist) gone[rlist[i]]=1 }
+    $0==s { inblk=1; keep=0; drop=0; next }
+    $0==e { inblk=0; drop=0; next }
+    /^\[/ { drop=0 }
+    /^\[mcp_servers\./ {
       name=$0; sub(/^\[mcp_servers\./, "", name); sub(/[.\]].*$/, "", name)
-      keep=!(name in managed)
+      drop=(name in gone)
+      if (inblk) keep=!(name in managed)
     }
+    drop { next }
     !inblk || keep { print }
   ' "$CODEX")"
   content="$(printf '%s\n\n%s\n%s\n%s' "$body" "$CX_START" "$block" "$CX_END")"
@@ -152,7 +163,7 @@ fi
 # Antigravity reads ~/.gemini/config/mcp_config.json (and T3 symlinks it into each Antigravity profile).
 AGY="$HOME/.gemini/config/mcp_config.json"
 agy_mcp="$(servers_for "antigravity" | jq --arg home "$HOME" "$ANTIGRAVITY_SHAPE")"
-names="$(jq '.servers | keys' "$MANIFEST")"
+names="$(owned_names)"
 if [ -s "$AGY" ] && jq -e 'type == "object"' "$AGY" >/dev/null 2>&1; then
   content="$(jq --argjson mcp "$agy_mcp" --argjson names "$names" '
     def unowned: with_entries(select(.key as $k | $names | index($k) | not));

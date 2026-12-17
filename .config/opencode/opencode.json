@@ -71,10 +71,6 @@
   ],
   "mcp": {
     "servers": {
-      "paper": {
-        "type": "remote",
-        "url": "http://127.0.0.1:29979/mcp"
-      },
       "paper-remote": {
         "type": "remote",
         "url": "https://mcp.paper.design"

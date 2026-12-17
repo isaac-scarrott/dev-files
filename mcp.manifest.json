@@ -1,5 +1,8 @@
 {
-  "_comment": "Canonical MCP server manifest — single source of truth. Run scripts/gen-mcp.sh to render per-tool config. targets: claude-personal | claude-holibob | opencode | codex | antigravity, or a key of opencodeProjects (OpenCode config written to <dir>/.opencode/opencode.json for each listed dir, so the server loads only in sessions under it). Do NOT put secrets here; use env substitution if ever needed. agentOnly: OpenCode agent that alone may use the server's tools; gen-mcp denies <server>_* for every other agent.",
+  "_comment": "Canonical MCP server manifest — single source of truth. Run scripts/gen-mcp.sh to render per-tool config. targets: claude-personal | claude-holibob | opencode | codex | antigravity, or a key of opencodeProjects (OpenCode config written to <dir>/.opencode/opencode.json for each listed dir, so the server loads only in sessions under it). Do NOT put secrets here; use env substitution if ever needed. agentOnly: OpenCode agent that alone may use the server's tools; gen-mcp denies <server>_* for every other agent. retired: names removed from servers that gen-mcp deletes from every target (it otherwise owns only names in servers, so a dropped server would linger).",
+  "retired": [
+    "paper"
+  ],
   "opencodeProjects": {
     "opencode-holibob": [
       "~/git/holibob",
@@ -8,16 +11,6 @@
     ]
   },
   "servers": {
-    "paper": {
-      "transport": "http",
-      "url": "http://127.0.0.1:29979/mcp",
-      "targets": [
-        "claude-personal",
-        "opencode",
-        "codex",
-        "antigravity"
-      ]
-    },
     "paper-remote": {
       "transport": "http",
       "url": "https://mcp.paper.design",
@@ -125,6 +118,16 @@
     "datadog-mcp": {
       "transport": "http",
       "url": "https://mcp.datadoghq.eu/v1/mcp",
+      "targets": [
+        "claude-holibob",
+        "opencode-holibob",
+        "codex",
+        "antigravity"
+      ]
+    },
+    "holibob-analytics": {
+      "transport": "http",
+      "url": "https://analytics.holibob.tech/api/analytics-mcp",
       "targets": [
         "claude-holibob",
         "opencode-holibob",
