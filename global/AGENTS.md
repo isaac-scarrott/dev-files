@@ -14,6 +14,10 @@
 - Opus (`claude-agent/opus`) for design and high-level work, and ideally to prepare DeepSeek handoffs (specs, UI mocks).
 - When spawning sub-agents, always pass the model explicitly as above. This counts as my explicit request.
 
+## UI work
+
+- For any UI change, load the `interface-design` skill first, and tell sub-agents to do the same.
+
 ## AWS credentials
 
 - If AWS credentials are expired/missing, refresh them yourself with `aws sso login` (e.g. `aws sso login --profile holibob` on Holibob work) — don't stop to ask me.
