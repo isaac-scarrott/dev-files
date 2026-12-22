@@ -1,9 +1,6 @@
----
-name: page-diagnose
-description: Diagnose why a web page or a Paper design looks flat, cluttered or badly made. Measures it against well-regarded pages of the same type and writes each problem up as a short lesson with a marked picture. Use to diagnose a page or site, compare a design before and after, check a page against house design rules, or run the tool's evals.
----
+# page-diagnose
 
-`node ~/.claude/skills/page-diagnose/diagnose.mjs <url>` measures a page at 1440 and 390 in its own browser tab (read-only: it never clicks, types or submits) and compares it with reference pages **of the same page type**. A problem is something the page does that none of the references do. It launches its own headless Chrome and closes it when the run ends; it never drives the Synth app's browser (port 9300 is refused).
+`node ~/.claude/skills/interface-design/page-diagnose/diagnose.mjs <url>` measures a page at 1440 and 390 in its own browser tab (read-only: it never clicks, types or submits) and compares it with reference pages **of the same page type**. A problem is something the page does that none of the references do. It launches its own headless Chrome and closes it when the run ends; it never drives the Synth app's browser (port 9300 is refused).
 
 ## Branches
 

@@ -1,6 +1,6 @@
 ---
 name: interface-design
-description: Load before designing, building, fixing or reviewing any web or native UI, even one button, menu or hover style. Covers layout, type, colour, UI copy, forms, accessibility, animation and gestures. Also when UI looks flat or generic, feels slow, jumps, sticks, breaks on a phone or with real data, or must match a mock.
+description: Load before designing, building, fixing or reviewing any web or native UI, even one button, menu or hover style. Covers layout, type, colour, UI copy, forms, accessibility, animation and gestures. Also when UI looks flat or generic, feels slow, jumps, sticks, breaks on a phone or with real data, or must match a mock. Also for page-diagnose, to measure a page or Paper frame against similar sites, house rules or an earlier run, or to run its evals.
 ---
 
 **Authority**: the user's ask, then project, platform, this skill. First read any project UI skills and design docs that apply (such as `storefront-design`, `ui-consistency`, `tailwind-hygiene`, `react-component-api`). If one sets a process, follow it and use only these references. Artifact and chart skills keep their output contracts.
@@ -14,6 +14,9 @@ description: Load before designing, building, fixing or reviewing any web or nat
 |[gestures](references/gestures.md)|Anything is dragged, swiped, flung or held; read motion too|
 |[native](references/native.md)|iOS, Android, React Native or Expo|
 |[stress](references/stress.md)|An audit; a new screen before hand-back; overflow, layout shift, stalls or phone-only faults|
+|[page-diagnose](page-diagnose/USAGE.md)|Measuring a URL or Paper frame, comparing measured runs, house-rule checks, its evals. Not for comparing screenshots|
+
+For each page-diagnose operation, go straight to its `USAGE.md` and use its completion checks. Apply the steps below to any remaining design, build or review work.
 
 1. **Locate.** Read the nearest finished example, tokens and data shape. Reproduce a reported fault first. *Done when* you can name the surface, its one job, how often it's used and what must not change.
 2. **Choose.** Read every reference whose row matches. Take one direction; compare alternatives only when asked or a real choice needs it. *Done when* you can name the references you read, and each requested outcome maps to a visible state or action.
