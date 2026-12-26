@@ -10,8 +10,10 @@
 ## Sub-agents
 
 - Implementation goes to the `general` agent on `opencode-go/deepseek-v4.1-flash`, as a defined problem with a defined output. Be strict about scope.
+- If DeepSeek usage is out (usage-limit errors from `opencode-go`), use Anthropic's Haiku for the same work until it resets. Don't wait or ask.
 - Ask for proof of work (diff, command + output, screenshot), not a summary. Do a one-step review of the diff before accepting it.
-- Opus (`claude-agent/opus`) for design and high-level work, and ideally to prepare DeepSeek handoffs (specs, UI mocks).
+- Anthropic's Opus for design and high-level work, and ideally to prepare DeepSeek (or Haiku fallback) handoffs (specs, UI mocks).
+- Claude models (Opus, Haiku, Sonnet, Fable) always run through Anthropic's own Claude provider, never through OpenCode. Use the latest version of each.
 - When spawning sub-agents, always pass the model explicitly as above. This counts as my explicit request.
 
 ## UI work

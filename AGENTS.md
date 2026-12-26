@@ -22,8 +22,10 @@ macOS only. `install.sh` hardcodes Library paths.
 - `.claude/marketplaces/dev-files/plugins/orchestration-view` — a mod (Claude Code function hooks): the pane over the
   orchestrator/merger ledger. Enabled through `enabledPlugins` in `.claude/settings.json`, loaded from this directory, so
   there is nothing to symlink. Run `claude plugin validate` and `claude plugin test` on its folder before committing.
-- `apps/notch-usage/` — Swift notch app showing each cliproxy Claude account's 5h/7d usage and the OpenCode Go
-  key's 5h/week/month allowance (read from OpenCode's own credential store). Its own `install.sh` (called from the
+- `apps/notch-usage/` — Swift notch app showing 5h/week(/month) usage for each cliproxy Claude account, the Codex
+  ChatGPT login (`~/.codex/auth.json` → `chatgpt.com/backend-api/wham/usage`), Antigravity's model groups (`agy usage
+  --json`) and every OpenCode Go key, shown as one pool (OpenCode's own credential store). One file per provider under `Providers/`; every
+  surface reads one `NotchSnapshot` (`Presentation.swift`). Its own `install.sh` (called from the
   root one) builds it and renders a LaunchAgent with the absolute binary path. Anthropic's `/api/oauth/usage`
   rate-limits hard, so keep its 5-minute poll floor and backoff; check layout with `--worst-case`.
 - `mcp.manifest.json` — canonical MCP server list. `scripts/gen-mcp.sh` renders it per tool: Claude plugin `.mcp.json` files, OpenCode's `opencode.json` `.mcp` key, and Codex's `~/.codex/config.toml`. The `targets` array on each server picks which tools get it; a target named in `opencodeProjects` writes `<dir>/.opencode/opencode.json` (git-excluded) for each listed dir, so a server loads only in sessions under it (OpenCode reads that file from every parent directory). The merged targets (OpenCode, Codex, Antigravity) only own names in the manifest, so removing a server means moving its name to `retired`; the script then deletes it everywhere.

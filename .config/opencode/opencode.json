@@ -11,13 +11,51 @@
     "artifacts": true,
     "mcp_apps": true
   },
-  "provider": {
-    "claude-agent": {
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "claude-agent",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "anthropic",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "openai",
+      "effect": "deny"
+    }
+  ],
+  "providers": {
+    "opencode-go": {
       "models": {
-        "claude-fable-5-1[1m]": {
-          "limit": {
-            "context": 1000000,
-            "output": 0
+        "claude-haiku-5-5": {
+          "disabled": true
+        },
+        "gemini-4-argon": {
+          "disabled": true
+        },
+        "gpt-5.6-luna": {
+          "disabled": true
+        },
+        "gpt-6-luna": {
+          "disabled": true
+        },
+        "deepseek-v4.1-flash": {
+          "settings": {
+            "baseURL": "http://127.0.0.1:8317/v1"
+          }
+        },
+        "subq-savant-1.4": {
+          "settings": {
+            "baseURL": "http://127.0.0.1:8317/v1"
+          }
+        },
+        "subq-savant-1.5": {
+          "settings": {
+            "baseURL": "http://127.0.0.1:8317/v1"
           }
         }
       }
