@@ -6,7 +6,7 @@ import UsageForecast
 /// limit: a rolling 5 hours, the week, and the month. Any one of them running out stops every model.
 struct GoAccount: Identifiable, Equatable, Codable {
     let id: String
-    let label: String
+    var label: String
     var rolling: UsageWindow?
     var weekly: UsageWindow?
     var monthly: UsageWindow?
@@ -134,6 +134,8 @@ extension GoAccount {
     /// On failure, keep the last good numbers and say why they're old, rather than blanking the row.
     static func fetch(_ cred: GoCredential, previous: GoAccount?) async -> (GoAccount, Outcome) {
         var account = previous ?? GoAccount(id: cred.id, label: cred.label)
+        // A key can be renamed in OpenCode; the cached reading must not keep its old name.
+        account.label = cred.label
         var request = URLRequest(url: usageURL)
         request.timeoutInterval = 10
         request.setValue("Bearer \(cred.token)", forHTTPHeaderField: "Authorization")
