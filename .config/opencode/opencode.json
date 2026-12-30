@@ -113,32 +113,6 @@
         "type": "remote",
         "url": "https://mcp.paper.design"
       },
-      "mobbin": {
-        "type": "remote",
-        "url": "https://api.mobbin.com/mcp"
-      },
-      "ticktick": {
-        "type": "remote",
-        "url": "https://mcp.ticktick.com"
-      },
-      "elm": {
-        "type": "remote",
-        "url": "https://mcp.lifecycle-manager.holibob.tech/mcp"
-      },
-      "rea": {
-        "type": "local",
-        "command": [
-          "npx",
-          "-y",
-          "rea-agents@6.7.0",
-          "mcp"
-        ],
-        "environment": {
-          "PATH": "{env:HOME}/.local/bin:{env:PATH}",
-          "GHIDRA_INSTALL_DIR": "/Users/isaac/tools/ghidra-12.1.4/app/ghidra_12.1.4_PUBLIC",
-          "JAVA_HOME": "/opt/homebrew/opt/openjdk"
-        }
-      },
       "browse": {
         "type": "local",
         "command": [

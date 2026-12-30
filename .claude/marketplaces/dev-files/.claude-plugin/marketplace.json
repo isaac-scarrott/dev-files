@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "personal",
-      "description": "Personal MCP server registrations (paper, mobbin).",
+      "description": "Personal MCP server registrations (paper-remote, browse).",
       "source": "./plugins/personal"
     },
     {
