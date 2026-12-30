@@ -31,21 +31,9 @@ LINKS=(
   "$HOME/.config/opencode/AGENTS.md|global/AGENTS.md"
   "$HOME/.claude/settings.json|.claude/settings.json"
 
-  # The implement-ticket wrappers exec these; they live in claude-orchestrate.
-  "$HOME/.claude/scripts/orchestrate.sh|$HOME/git/claude-orchestrate/orchestrate.sh"
-  "$HOME/.claude/scripts/claude_user.sh|$HOME/git/claude-orchestrate/claude_user.sh"
-  "$HOME/.claude/scripts/orchestrator-planner-prompt.md|$HOME/git/claude-orchestrate/orchestrator-planner-prompt.md"
-  "$HOME/.claude/scripts/orchestrator-worker-prompt.md|$HOME/git/claude-orchestrate/orchestrator-worker-prompt.md"
-  "$HOME/.claude/scripts/orchestrator-conflict-resolver-prompt.md|$HOME/git/claude-orchestrate/orchestrator-conflict-resolver-prompt.md"
-  "$HOME/.claude/commands/orchestrate.md|$HOME/git/claude-orchestrate/orchestrate.md"
-  "$HOME/.claude/scripts/implement-ticket.sh|.claude/scripts/implement-ticket.sh"
-  "$HOME/.claude/scripts/implement-ticket-folder.sh|.claude/scripts/implement-ticket-folder.sh"
-  "$HOME/.claude/scripts/implementer-prompt.md|.claude/scripts/implementer-prompt.md"
-  "$HOME/.claude/scripts/implementer-prompt-folder.md|.claude/scripts/implementer-prompt-folder.md"
-
   "$HOME/.claude/statusline-command.sh|.claude/statusline-command.sh"
 
-  # OpenCode — same canonical source as Claude (config, skills, agent, commands)
+  # OpenCode — same canonical source as Claude (config, skills, agent)
   "$HOME/.config/opencode/opencode.json|.config/opencode/opencode.json"
 
   # Codex — shares ~/.codex across CLI, IDE extension, and desktop app.
@@ -75,8 +63,6 @@ SKILL_DIRS=(
 # Tool names: claude, opencode, codex, gemini.
 EXTERNAL_SKILLS=(
   "ardia|$HOME/.agents/skills/ardia|codex gemini"
-  "cua-driver|$HOME/.agents/skills/cua-driver|codex gemini"
-  "reverse-engineer-anything|$HOME/.claude/skills/reverse-engineer-anything|codex opencode gemini"
 )
 
 skill_dir() {
@@ -87,12 +73,6 @@ skill_dir() {
     gemini)   printf '%s\n' "$HOME/.gemini/config/skills" ;;
   esac
 }
-
-# Command directories for Claude and OpenCode; every command in .claude/commands goes to both.
-COMMAND_DIRS=(
-  "$HOME/.claude/commands"
-  "$HOME/.config/opencode/command"
-)
 
 for skill_md in "$ROOT"/.claude/skills/*/SKILL.md; do
   [ -f "$skill_md" ] || continue
@@ -109,16 +89,13 @@ for external_entry in "${EXTERNAL_SKILLS[@]}"; do
   done
 done
 
-for command_md in "$ROOT"/.claude/commands/*.md; do
-  [ -f "$command_md" ] || continue
-  command_name="$(basename "$command_md")"
-  for command_target in "${COMMAND_DIRS[@]}"; do
-    LINKS+=("$command_target/$command_name|.claude/commands/$command_name")
-  done
-done
-
 # Directories whose entries dev-files owns; used to find links whose repo target is gone.
-PRUNE_DIRS=("${SKILL_DIRS[@]}" "${COMMAND_DIRS[@]}" "$HOME/.claude/scripts")
+PRUNE_DIRS=(
+  "${SKILL_DIRS[@]}"
+  "$HOME/.claude/commands"
+  "$HOME/.config/opencode/command"
+  "$HOME/.claude/scripts"
+)
 
 # Print managed symlinks whose target is inside this repo and no longer exists.
 stale_links() {
