@@ -35,7 +35,7 @@ macOS only. `install.sh` hardcodes Library paths.
 Claude Code, OpenCode, and Codex (CLI / IDE extension / desktop app — they share `~/.codex/`) all read the same canonical files, never copies:
 
 - **Instructions**: `global/AGENTS.md` symlinks to `~/.claude/CLAUDE.md`, `~/.config/opencode/AGENTS.md`, and `~/.codex/AGENTS.md`.
-- **Skills**: `.claude/skills/*` symlink into each tool's skills dir automatically, for Claude, OpenCode, Codex and Antigravity. The `SKILL.md` frontmatter format is identical across all of them.
+- **Skills**: `.claude/skills/*` symlink into each tool's skills dir automatically, for Claude, OpenCode, Codex and Antigravity. The `SKILL.md` frontmatter format is identical across all of them, except that Codex ignores `disable-model-invocation`: a manual-only skill also needs `agents/openai.yaml` (see `merger`).
 - **MCP**: rendered from `mcp.manifest.json` (above), not symlinked.
 
 Codex's `~/.codex/config.toml` is **never symlinked** — Codex owns and rewrites it (hook/marketplace state) and it holds secrets. `gen-mcp.sh` only maintains a marked `# >>> dev-files managed MCP` block inside it; everything else is left alone. Don't hand-add an `[mcp_servers.NAME]` to `config.toml` for a name already in the manifest — TOML rejects duplicate tables.

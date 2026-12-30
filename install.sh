@@ -173,6 +173,16 @@ link_all() {
   done
 }
 
+# Codex lists skills by name only since 0.176, so it cannot tell when one applies. Codex owns config.toml, so set
+# the flag through its own CLI.
+enable_codex_skill_descriptions() {
+  if ! command -v codex >/dev/null; then
+    echo "  skip: codex not installed"
+    return 0
+  fi
+  codex features disable omit_skill_descriptions
+}
+
 main() {
   cd "$ROOT"
 
@@ -199,6 +209,10 @@ main() {
   echo
   echo "=== MCP config ==="
   scripts/gen-mcp.sh
+
+  echo
+  echo "=== Codex skill descriptions ==="
+  enable_codex_skill_descriptions
 
   echo
   echo "=== notch-usage ==="
