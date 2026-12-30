@@ -77,13 +77,7 @@
       }
     },
     "/Users/isaac/git/dev-files/apps/opencode-plugins/usage-resume",
-    "/Users/isaac/git/dev-files/apps/opencode-plugins/surge-guard",
-    {
-      "package": "/Users/isaac/git/dev-files/apps/opencode-plugins/session-procs",
-      "options": {
-        "dryRun": true
-      }
-    }
+    "/Users/isaac/git/dev-files/apps/opencode-plugins/surge-guard"
   ],
   "mcp": {
     "servers": {
