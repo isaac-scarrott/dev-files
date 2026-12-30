@@ -4,12 +4,12 @@
       "Bash(bash /Users/isaac/.claude/skills/merger/scripts/*)",
       "Bash(/Users/isaac/.claude/skills/merger/scripts/*)",
       "Bash(gh stack:*)",
-      "mcp__plugin_holibob_redshift__execute_query",
-      "mcp__plugin_holibob_redshift__list_clusters",
-      "mcp__plugin_holibob_redshift__list_databases",
-      "mcp__plugin_holibob_redshift__list_schemas",
-      "mcp__plugin_holibob_redshift__list_tables",
-      "mcp__plugin_holibob_redshift__list_columns"
+      "mcp__redshift__execute_query",
+      "mcp__redshift__list_clusters",
+      "mcp__redshift__list_databases",
+      "mcp__redshift__list_schemas",
+      "mcp__redshift__list_tables",
+      "mcp__redshift__list_columns"
     ]
   },
   "model": "opus",
@@ -31,7 +31,6 @@
     "command": "bash /Users/isaac/.claude/statusline-command.sh"
   },
   "enabledPlugins": {
-    "holibob@dev-files": true,
     "orchestration-view@dev-files": true,
     "personal@dev-files": true,
     "typescript-lsp@claude-plugins-official": true,

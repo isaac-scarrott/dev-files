@@ -2,7 +2,7 @@
 # Render per-tool MCP config from the canonical manifest (mcp.manifest.json).
 #
 # Single source of truth: mcp.manifest.json. Outputs:
-#   - Claude:      .claude/marketplaces/dev-files/plugins/{personal,holibob}/.mcp.json
+#   - Claude:      .claude/marketplaces/dev-files/plugins/personal/.mcp.json
 #   - OpenCode:    ~/.config/opencode/opencode.json  (.mcp key, merged in place)
 #   - Codex:       ~/.codex/config.toml  ([mcp_servers.*], maintained as a marked block)
 #   - Antigravity: ~/.gemini/config/mcp_config.json  (.mcpServers key, merged in place)
@@ -92,7 +92,6 @@ write_claude() { # <target> <dest>
 
 PLUGINS="$ROOT/.claude/marketplaces/dev-files/plugins"
 write_claude "claude-personal" "$PLUGINS/personal/.mcp.json"
-write_claude "claude-holibob"  "$PLUGINS/holibob/.mcp.json"
 
 OC="$HOME/.config/opencode/opencode.json"
 if [ -f "$OC" ]; then
@@ -109,21 +108,6 @@ else
   content="$(servers_for "opencode" | jq --arg home "$HOME" "$OPENCODE_SHAPE | {\"\$schema\":\"https://opencode.ai/config.json\", mcp:.}")"
   render "$OC" "$content"
 fi
-
-# Project-scoped OpenCode targets. OpenCode reads <dir>/.opencode/opencode.json in the session's directory and
-# every parent, past the git root, so one file per listed dir covers every checkout and worktree beneath it.
-while IFS=$'\t' read -r target dir; do
-  dir="${dir/#\~/$HOME}"
-  [ -d "$dir" ] || { echo "  skip: $dir (missing)"; continue; }
-  mcp="$(servers_for "$target" | jq --arg home "$HOME" "$OPENCODE_SHAPE")"
-  render "$dir/.opencode/opencode.json" "$(jq -n --argjson mcp "$mcp" '{"$schema":"https://opencode.ai/config.json", mcp:{servers:$mcp}}')"
-  common="$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || continue
-  exclude="$common/info/exclude"
-  if ! grep -qxF '/.opencode/' "$exclude" 2>/dev/null; then
-    if [ "$CHECK" -eq 1 ]; then echo "  DRIFT: $exclude lacks /.opencode/"; drift=1
-    else mkdir -p "$common/info"; echo '/.opencode/' >> "$exclude"; echo "  wrote $exclude"; fi
-  fi
-done < <(jq -r '(.opencodeProjects // {}) | to_entries[] | .key as $t | .value[] | [$t, .] | @tsv' "$MANIFEST")
 
 # Codex shares ~/.codex/config.toml across CLI, IDE extension, and desktop app.
 # That file is Codex-owned (it rewrites hook/marketplace state) and may hold secrets,

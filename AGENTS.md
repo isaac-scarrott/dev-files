@@ -28,7 +28,7 @@ macOS only. `install.sh` hardcodes Library paths.
   surface reads one `NotchSnapshot` (`Presentation.swift`). Its own `install.sh` (called from the
   root one) builds it and renders a LaunchAgent with the absolute binary path. Anthropic's `/api/oauth/usage`
   rate-limits hard, so keep its 5-minute poll floor and backoff; check layout with `--worst-case`.
-- `mcp.manifest.json` — canonical MCP server list. `scripts/gen-mcp.sh` renders it per tool: Claude plugin `.mcp.json` files, OpenCode's `opencode.json` `.mcp` key, and Codex's `~/.codex/config.toml`. The `targets` array on each server picks which tools get it; a target named in `opencodeProjects` writes `<dir>/.opencode/opencode.json` (git-excluded) for each listed dir, so a server loads only in sessions under it (OpenCode reads that file from every parent directory). The merged targets (OpenCode, Codex, Antigravity) only own names in the manifest, so removing a server means moving its name to `retired`; the script then deletes it everywhere.
+- `mcp.manifest.json` — canonical MCP server list. `scripts/gen-mcp.sh` renders it per tool: Claude plugin `.mcp.json` files, OpenCode's `opencode.json` `.mcp` key, and Codex's `~/.codex/config.toml`. The `targets` array on each server picks which tools get it. A server only one project needs is set in that project's MCP settings in T3 Code instead, which covers every tool and worktree (Holibob's Redshift, Datadog and analytics). The merged targets (OpenCode, Codex, Antigravity) only own names in the manifest, so removing a server means moving its name to `retired`; the script then deletes it everywhere.
 
 ## Three agent harnesses, one source
 
