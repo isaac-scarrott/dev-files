@@ -12,14 +12,14 @@ cd ~/git/dev-files
 ./install.sh
 ```
 
-`install.sh` is idempotent. It points `core.hooksPath` at `.githooks`, inits submodules, runs `scripts/vendor.sh` to fetch upstream files, then walks the `LINKS` array and symlinks each entry into your home dir. Anything already sitting at a destination gets renamed to `*.bak.<timestamp>` before the symlink lands.
+`install.sh` is idempotent. It points `core.hooksPath` at `.githooks`, inits submodules, runs `scripts/vendor.sh` to fetch upstream files, then walks the `LINKS` array and symlinks each entry into your home dir. Anything already sitting at a destination gets renamed to `*.bak.<timestamp>` before the symlink lands. It also removes stale symlinks whose targets inside this repo no longer exist.
 
 macOS only for now. The Library paths are baked in.
 
 ## Layout
 
 ```
-.claude/         claude code: skills, scripts, settings
+.claude/         claude code: skills, settings
 apps/            notch-usage: Claude account limits in the MacBook notch
 .config/         editor + wm config (nvim, zed, aerospace, ghostty, alacritty), opencode agents
 .githooks/       pre-commit re-runs vendor.sh when the manifest changes
@@ -39,7 +39,7 @@ Two files live here for the symlink but git ignores them: `.claude/CLAUDE.md` (p
 
 ```
 # format: OWNER/REPO REF SRC_PATH DEST_PATH
-mattpocock/skills main skills/productivity/grill-me/SKILL.md .claude/skills/grill-me/SKILL.md
+mattpocock/skills main skills/productivity/grilling/SKILL.md .claude/skills/grilling/SKILL.md
 ```
 
 Add a line, stage `vendor.manifest`, commit. The pre-commit hook re-runs `scripts/vendor.sh` and stages the fetched file before the commit lands. Swap `main` for a commit SHA if you want the version pinned.
@@ -48,13 +48,13 @@ Add a line, stage `vendor.manifest`, commit. The pre-commit hook re-runs `script
 
 `scripts/drift.sh` checks for three kinds of drift:
 
-1. every entry in `install.sh`'s `LINKS` resolves to the right path in this repo
+1. every entry in `install.sh`'s `LINKS` resolves to the right path in this repo, and no stale link into this repo remains
 2. every vendored file matches its upstream byte-for-byte
 3. each submodule's pinned SHA matches upstream HEAD on its tracking branch
 
 ```bash
 ./scripts/drift.sh         # report only
-./scripts/drift.sh --fix   # re-vendor, bump submodules, re-link
+./scripts/drift.sh --fix   # re-vendor, bump submodules, re-link, prune stale links
 ```
 
 `--fix` refuses on a dirty tree so any change it makes lands in a reviewable diff.
@@ -65,11 +65,10 @@ Add a line, stage `vendor.manifest`, commit. The pre-commit hook re-runs `script
 ./scripts/test-install.sh
 ```
 
-Sandboxed in a `mktemp -d` HOME. Covers fresh install, idempotent re-run, backup of real files, and replacement of wrong-target symlinks. Runs in about a second using just bash and a tmpdir.
+Sandboxed in a `mktemp -d` HOME. Covers fresh install, idempotent re-run, backup of real files, replacement of wrong-target symlinks, and stale-link pruning. Runs in about a second using just bash and a tmpdir.
 
 ## Gotchas
 
 - Editors that save by atomic replace (write a new file, rename over the old) turn a symlink into a real file the first time you save. Neovim, Zed, VS Code and Cursor all save in place, so they're fine. Worth knowing if a config ever quietly stops syncing.
 - `core.hooksPath` doesn't travel with a clone (security feature). `install.sh` sets it. Skip the install step and the manifest auto-refetch won't fire.
-- The `/orchestrate` command and the `implement-ticket` wrappers link to `~/git/claude-orchestrate`. Clone that repo too, or `install.sh` skips those six links with a warning and the wrappers exit with "orchestrate package not installed".
 - Codex's `~/.codex/config.toml` is the one config that isn't symlinked — Codex rewrites it itself and it holds secrets. `scripts/gen-mcp.sh` only maintains a marked MCP block inside it from `mcp.manifest.json`; rerun it after editing the manifest. Codex's `AGENTS.md` and skills *are* symlinked to the same canonical files Claude and OpenCode use.

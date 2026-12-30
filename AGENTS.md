@@ -12,10 +12,10 @@ macOS only. `install.sh` hardcodes Library paths.
 
 ## Where things live
 
-- `install.sh` — bootstrap. The `LINKS` array in `install.sh` is the source of truth for what gets symlinked from `~/` into this repo. Any new tracked file goes there.
+- `install.sh` — bootstrap. The `LINKS` array in `install.sh` is the source of truth for what gets symlinked from `~/` into this repo. Skills under `.claude/skills/*/SKILL.md` are added automatically for all four tools, and external skills are listed once in `EXTERNAL_SKILLS`; any other new tracked file goes in `LINKS`.
 - `vendor.manifest` — declarative list of upstream files fetched by `scripts/vendor.sh`. Format: `OWNER/REPO REF SRC_PATH DEST_PATH` per line.
 - `.githooks/pre-commit` — re-runs `vendor.sh` and re-stages destinations when `vendor.manifest` is in the commit.
-- `scripts/drift.sh` — read-only by default; `--fix` re-vendors, bumps submodules, re-links. Refuses on a dirty tree.
+- `scripts/drift.sh` — read-only by default; `--fix` re-vendors, bumps submodules, re-links and prunes stale links. Refuses on a dirty tree.
 - `scripts/test-install.sh` — sandboxed bash tests for `install.sh` against a `mktemp -d` HOME. ~1s.
 - `scripts/opencode-safe-restart.sh` — the way to restart the shared OpenCode service: shows what it interrupts, waits for
   quiet, wakes stranded sessions. `scripts/test-opencode-safe-restart.sh` runs it against a private service (~3 min).
@@ -35,17 +35,15 @@ macOS only. `install.sh` hardcodes Library paths.
 Claude Code, OpenCode, and Codex (CLI / IDE extension / desktop app — they share `~/.codex/`) all read the same canonical files, never copies:
 
 - **Instructions**: `global/AGENTS.md` symlinks to `~/.claude/CLAUDE.md`, `~/.config/opencode/AGENTS.md`, and `~/.codex/AGENTS.md`.
-- **Skills**: `.claude/skills/*` symlink into each tool's skills dir. The `SKILL.md` frontmatter format is identical across all three.
+- **Skills**: `.claude/skills/*` symlink into each tool's skills dir automatically, for Claude, OpenCode, Codex and Antigravity. The `SKILL.md` frontmatter format is identical across all of them.
 - **MCP**: rendered from `mcp.manifest.json` (above), not symlinked.
-
-What does *not* port to Codex: slash commands (`.claude/commands/*` depend on `` !`bash` `` injection or sub-agents — neither exists in Codex; Codex is also deprecating prompts in favour of skills). Express anything reusable as a skill if it should reach Codex.
 
 Codex's `~/.codex/config.toml` is **never symlinked** — Codex owns and rewrites it (hook/marketplace state) and it holds secrets. `gen-mcp.sh` only maintains a marked `# >>> dev-files managed MCP` block inside it; everything else is left alone. Don't hand-add an `[mcp_servers.NAME]` to `config.toml` for a name already in the manifest — TOML rejects duplicate tables.
 
 ## Rules for changes in this repo
 
-- **Adding a tracked file**: append to `LINKS` in `install.sh`, then run `./install.sh`. Don't `ln -s` by hand.
-- **Linking something from a sibling repo**: give `LINKS` an absolute src instead of a repo-relative one (`claude-orchestrate` is the only case). Those links are best-effort — `install.sh` warns and moves on when the repo isn't cloned, and `drift.sh` stays quiet rather than calling it drift.
+- **Adding a tracked file**: append to `LINKS` in `install.sh`, then run `./install.sh`. Don't `ln -s` by hand. A new skill needs no edit: add `.claude/skills/<name>/SKILL.md` and `install.sh` links it for all four tools; an external skill is one line in `EXTERNAL_SKILLS`.
+- **Linking something from a sibling repo**: give `LINKS` an absolute src instead of a repo-relative one. Those links are best-effort — `install.sh` warns and moves on when the repo isn't cloned, and `drift.sh` stays quiet rather than calling it drift.
 - **Adding an upstream file**: add a line to `vendor.manifest` and stage it. The pre-commit hook handles the fetch and re-stage. Prefer a commit SHA over `main` when pinning matters.
 - **Adding a submodule**: avoid unless the upstream is a whole repo we want as-is. For individual files, use `vendor.manifest`.
 - **Touching `install.sh` or anything under `scripts/`**: run `./scripts/test-install.sh` before committing.
@@ -53,4 +51,4 @@ Codex's `~/.codex/config.toml` is **never symlinked** — Codex owns and rewrite
 
 ## Vendored content
 
-Anything under `.claude/skills/{grill-me,grilling,grill-with-docs,handoff,retro,show-me,wizard,writing-for-agents}/`, plus `write-in-my-voice/HUMANIZER.md`, is fetched by `vendor.sh` from upstream repos listed in `vendor.manifest`. Editing those files by hand is pointless because the next vendor run overwrites them. Patch upstream, or change the manifest source.
+`.claude/skills/{grilling,writing-for-agents}/`, plus `write-in-my-voice/HUMANIZER.md`, is fetched by `vendor.sh` from upstream repos listed in `vendor.manifest`. Editing those files by hand is pointless because the next vendor run overwrites them. Patch upstream, or change the manifest source.
