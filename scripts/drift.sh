@@ -56,6 +56,9 @@ for entry in "${LINKS[@]}"; do
     fi
   fi
 done
+while IFS= read -r stale; do
+  report "stale link" "$stale → $(readlink "$stale") (target missing)"
+done < <(stale_links)
 
 # ---- MCP config drift --------------------------------------------------------
 echo
@@ -146,6 +149,7 @@ git submodule update --remote --recursive || true
 echo
 echo "3) re-applying symlinks"
 link_all
+prune_stale_links
 
 scripts/gen-mcp.sh
 

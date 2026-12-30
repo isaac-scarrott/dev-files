@@ -98,16 +98,37 @@ link_one "$SANDBOX/.claude/gone-from-repo" "does/not/exist/in/repo" > /dev/null 
 expect "absent repo src still fails loudly" "$missing_status" "1"
 
 echo
-echo "=== test 6: every canonical skill is installed for all three tools ==="
+echo "=== test 6: every canonical skill is installed for all four tools ==="
 for skill in "$ROOT"/.claude/skills/*/SKILL.md; do
   name="$(basename "$(dirname "$skill")")"
-  for dir in "$HOME/.claude/skills" "$HOME/.config/opencode/skills" "$HOME/.codex/skills"; do
+  for dir in "$HOME/.claude/skills" "$HOME/.config/opencode/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
     expect "skill: $dir/$name" "$(readlink "$dir/$name" || true)" "$ROOT/.claude/skills/$name"
   done
 done
 
 echo
-echo "=== test 7: MCP rendering detects drift and preserves tool-owned settings ==="
+echo "=== test 7: prune removes only stale links into the repo ==="
+prune_dir="$HOME/.claude/skills"
+stale="$prune_dir/stale-skill"
+dangling_outside="$prune_dir/dangling-outside"
+live="$prune_dir/live-skill"
+real="$prune_dir/real-file"
+mkdir -p "$prune_dir"
+ln -s "$ROOT/.claude/skills/gone-skill" "$stale"
+ln -s /nowhere/else "$dangling_outside"
+ln -s "$ROOT/.claude/skills/grilling" "$live"
+printf 'keep me\n' > "$real"
+prune_output="$(prune_stale_links)"
+expect "stale link into repo removed" "$([ -L "$stale" ] && echo present || echo gone)" "gone"
+expect "dangling link outside repo survives" "$([ -L "$dangling_outside" ] && echo present || echo gone)" "present"
+expect "live link survives" "$(readlink "$live")" "$ROOT/.claude/skills/grilling"
+expect "real file survives" "$(cat "$real")" "keep me"
+expect "prune printed one line" "$(printf '%s\n' "$prune_output" | wc -l | tr -d ' ')" "1"
+expect "prune printed the removed link" "$(printf '%s\n' "$prune_output" | grep -cF "$stale")" "1"
+rm -f "$stale" "$dangling_outside" "$live" "$real"
+
+echo
+echo "=== test 8: MCP rendering detects drift and preserves tool-owned settings ==="
 fixture="$SANDBOX/repo"
 mkdir -p "$fixture/scripts" "$fixture/.claude/marketplaces/dev-files/plugins/"{personal,holibob}
 cp "$ROOT/scripts/gen-mcp.sh" "$fixture/scripts/"

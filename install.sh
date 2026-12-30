@@ -117,6 +117,40 @@ for command_md in "$ROOT"/.claude/commands/*.md; do
   done
 done
 
+# Directories whose entries dev-files owns; used to find links whose repo target is gone.
+PRUNE_DIRS=("${SKILL_DIRS[@]}" "${COMMAND_DIRS[@]}" "$HOME/.claude/scripts")
+
+# Print managed symlinks whose target is inside this repo and no longer exists.
+stale_links() {
+  local dir path target
+  for dir in "${PRUNE_DIRS[@]}"; do
+    [ -d "$dir" ] || continue
+    for path in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+      [ -L "$path" ] || continue
+      target="$(readlink "$path")"
+      case "$target" in
+        /*) ;;
+        *) target="$dir/$target" ;;
+      esac
+      case "$target" in
+        "$ROOT"/*) ;;
+        *) continue ;;
+      esac
+      [ ! -e "$target" ] || continue
+      printf '%s\n' "$path"
+    done
+  done
+}
+
+# Remove stale links reported by stale_links, one line per removal.
+prune_stale_links() {
+  local path
+  while IFS= read -r path; do
+    rm "$path"
+    echo "  prune:  $path"
+  done < <(stale_links)
+}
+
 # An absolute src points outside dev-files, at a sibling repo that may not be cloned.
 resolve_src() {
   case "$1" in
@@ -180,6 +214,10 @@ main() {
   echo
   echo "=== symlinks ==="
   link_all
+
+  echo
+  echo "=== stale links ==="
+  prune_stale_links
 
   echo
   echo "=== MCP config ==="
