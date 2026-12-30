@@ -30,130 +30,92 @@ LINKS=(
   "$HOME/.claude/CLAUDE.md|global/AGENTS.md"
   "$HOME/.config/opencode/AGENTS.md|global/AGENTS.md"
   "$HOME/.claude/settings.json|.claude/settings.json"
-  "$HOME/.claude/scripts/implement-ticket.sh|.claude/scripts/implement-ticket.sh"
-  "$HOME/.claude/scripts/implement-ticket-folder.sh|.claude/scripts/implement-ticket-folder.sh"
-  "$HOME/.claude/scripts/implementer-prompt.md|.claude/scripts/implementer-prompt.md"
-  "$HOME/.claude/scripts/implementer-prompt-folder.md|.claude/scripts/implementer-prompt-folder.md"
 
-  # The implement-ticket wrappers above exec these; they live in claude-orchestrate.
+  # The implement-ticket wrappers exec these; they live in claude-orchestrate.
   "$HOME/.claude/scripts/orchestrate.sh|$HOME/git/claude-orchestrate/orchestrate.sh"
   "$HOME/.claude/scripts/claude_user.sh|$HOME/git/claude-orchestrate/claude_user.sh"
   "$HOME/.claude/scripts/orchestrator-planner-prompt.md|$HOME/git/claude-orchestrate/orchestrator-planner-prompt.md"
   "$HOME/.claude/scripts/orchestrator-worker-prompt.md|$HOME/git/claude-orchestrate/orchestrator-worker-prompt.md"
   "$HOME/.claude/scripts/orchestrator-conflict-resolver-prompt.md|$HOME/git/claude-orchestrate/orchestrator-conflict-resolver-prompt.md"
   "$HOME/.claude/commands/orchestrate.md|$HOME/git/claude-orchestrate/orchestrate.md"
-
-  "$HOME/.claude/skills/grill-me|.claude/skills/grill-me"
-  "$HOME/.claude/skills/grill-with-docs|.claude/skills/grill-with-docs"
-  "$HOME/.claude/skills/grilling|.claude/skills/grilling"
-  "$HOME/.claude/skills/hill-climb|.claude/skills/hill-climb"
-  "$HOME/.claude/skills/handoff|.claude/skills/handoff"
-  "$HOME/.claude/skills/interface-design|.claude/skills/interface-design"
-  "$HOME/.claude/skills/merger|.claude/skills/merger"
-  "$HOME/.claude/skills/prod-monitor|.claude/skills/prod-monitor"
-  "$HOME/.claude/skills/orchestrator|.claude/skills/orchestrator"
-  "$HOME/.claude/skills/paper|.claude/skills/paper"
-  "$HOME/.claude/skills/pr|.claude/skills/pr"
-  "$HOME/.claude/skills/project-runbook|.claude/skills/project-runbook"
-  "$HOME/.claude/skills/retro|.claude/skills/retro"
-  "$HOME/.claude/skills/show-me|.claude/skills/show-me"
-  "$HOME/.claude/skills/transcript-to-actions|.claude/skills/transcript-to-actions"
-  "$HOME/.claude/skills/wizard|.claude/skills/wizard"
-  "$HOME/.claude/skills/write-in-my-voice|.claude/skills/write-in-my-voice"
-  "$HOME/.claude/skills/writing-for-agents|.claude/skills/writing-for-agents"
-
-
-  "$HOME/.claude/commands/commit.md|.claude/commands/commit.md"
-  "$HOME/.claude/commands/commitpr.md|.claude/commands/commitpr.md"
-  "$HOME/.claude/commands/ship.md|.claude/commands/ship.md"
-  "$HOME/.claude/commands/babysit-ci.md|.claude/commands/babysit-ci.md"
-  "$HOME/.claude/commands/babysit-comments.md|.claude/commands/babysit-comments.md"
+  "$HOME/.claude/scripts/implement-ticket.sh|.claude/scripts/implement-ticket.sh"
+  "$HOME/.claude/scripts/implement-ticket-folder.sh|.claude/scripts/implement-ticket-folder.sh"
+  "$HOME/.claude/scripts/implementer-prompt.md|.claude/scripts/implementer-prompt.md"
+  "$HOME/.claude/scripts/implementer-prompt-folder.md|.claude/scripts/implementer-prompt-folder.md"
 
   "$HOME/.claude/statusline-command.sh|.claude/statusline-command.sh"
 
   # OpenCode — same canonical source as Claude (config, skills, agent, commands)
   "$HOME/.config/opencode/opencode.json|.config/opencode/opencode.json"
-  "$HOME/.config/opencode/skills/grill-me|.claude/skills/grill-me"
-  "$HOME/.config/opencode/skills/grill-with-docs|.claude/skills/grill-with-docs"
-  "$HOME/.config/opencode/skills/grilling|.claude/skills/grilling"
-  "$HOME/.config/opencode/skills/hill-climb|.claude/skills/hill-climb"
-  "$HOME/.config/opencode/skills/handoff|.claude/skills/handoff"
-  "$HOME/.config/opencode/skills/interface-design|.claude/skills/interface-design"
-  "$HOME/.config/opencode/skills/merger|.claude/skills/merger"
-  "$HOME/.config/opencode/skills/prod-monitor|.claude/skills/prod-monitor"
-  "$HOME/.config/opencode/skills/orchestrator|.claude/skills/orchestrator"
-  "$HOME/.config/opencode/skills/paper|.claude/skills/paper"
-  "$HOME/.config/opencode/skills/pr|.claude/skills/pr"
-  "$HOME/.config/opencode/skills/project-runbook|.claude/skills/project-runbook"
-  "$HOME/.config/opencode/skills/retro|.claude/skills/retro"
-  "$HOME/.config/opencode/skills/show-me|.claude/skills/show-me"
-  "$HOME/.config/opencode/skills/transcript-to-actions|.claude/skills/transcript-to-actions"
-  "$HOME/.config/opencode/skills/wizard|.claude/skills/wizard"
-  "$HOME/.config/opencode/skills/write-in-my-voice|.claude/skills/write-in-my-voice"
-  "$HOME/.config/opencode/skills/writing-for-agents|.claude/skills/writing-for-agents"
-  "$HOME/.config/opencode/command/commit.md|.claude/commands/commit.md"
-  "$HOME/.config/opencode/command/commitpr.md|.claude/commands/commitpr.md"
-  "$HOME/.config/opencode/command/ship.md|.claude/commands/ship.md"
-  "$HOME/.config/opencode/command/babysit-ci.md|.claude/commands/babysit-ci.md"
-  "$HOME/.config/opencode/command/babysit-comments.md|.claude/commands/babysit-comments.md"
 
   # Codex — shares ~/.codex across CLI, IDE extension, and desktop app.
   # Same canonical AGENTS.md and SKILL.md sources as Claude/OpenCode (zero copies).
   # MCP servers are NOT here: they render into ~/.codex/config.toml via scripts/gen-mcp.sh.
   "$HOME/.codex/AGENTS.md|global/AGENTS.md"
-  "$HOME/.codex/skills/grill-me|.claude/skills/grill-me"
-  "$HOME/.codex/skills/grill-with-docs|.claude/skills/grill-with-docs"
-  "$HOME/.codex/skills/grilling|.claude/skills/grilling"
-  "$HOME/.codex/skills/hill-climb|.claude/skills/hill-climb"
-  "$HOME/.codex/skills/handoff|.claude/skills/handoff"
-  "$HOME/.codex/skills/interface-design|.claude/skills/interface-design"
-  "$HOME/.codex/skills/merger|.claude/skills/merger"
-  "$HOME/.codex/skills/prod-monitor|.claude/skills/prod-monitor"
-  "$HOME/.codex/skills/orchestrator|.claude/skills/orchestrator"
-  "$HOME/.codex/skills/paper|.claude/skills/paper"
-  "$HOME/.codex/skills/pr|.claude/skills/pr"
-  "$HOME/.codex/skills/project-runbook|.claude/skills/project-runbook"
-  "$HOME/.codex/skills/retro|.claude/skills/retro"
-  "$HOME/.codex/skills/show-me|.claude/skills/show-me"
-  "$HOME/.codex/skills/transcript-to-actions|.claude/skills/transcript-to-actions"
-  "$HOME/.codex/skills/wizard|.claude/skills/wizard"
-  "$HOME/.codex/skills/write-in-my-voice|.claude/skills/write-in-my-voice"
-  "$HOME/.codex/skills/writing-for-agents|.claude/skills/writing-for-agents"
-  "$HOME/.codex/skills/ardia|$HOME/.agents/skills/ardia"
-  "$HOME/.codex/skills/cua-driver|$HOME/.agents/skills/cua-driver"
-  "$HOME/.codex/skills/reverse-engineer-anything|$HOME/.claude/skills/reverse-engineer-anything"
-  "$HOME/.config/opencode/skills/reverse-engineer-anything|$HOME/.claude/skills/reverse-engineer-anything"
 
   # Antigravity — T3 symlinks ~/.gemini/{AGENTS.md,config/skills,config/mcp_config.json}
   # into each Antigravity profile. MCP servers render into ~/.gemini/config/mcp_config.json via scripts/gen-mcp.sh.
   "$HOME/.gemini/AGENTS.md|global/AGENTS.md"
-  "$HOME/.gemini/config/skills/grill-me|.claude/skills/grill-me"
-  "$HOME/.gemini/config/skills/grill-with-docs|.claude/skills/grill-with-docs"
-  "$HOME/.gemini/config/skills/grilling|.claude/skills/grilling"
-  "$HOME/.gemini/config/skills/hill-climb|.claude/skills/hill-climb"
-  "$HOME/.gemini/config/skills/handoff|.claude/skills/handoff"
-  "$HOME/.gemini/config/skills/interface-design|.claude/skills/interface-design"
-  "$HOME/.gemini/config/skills/merger|.claude/skills/merger"
-  "$HOME/.gemini/config/skills/prod-monitor|.claude/skills/prod-monitor"
-  "$HOME/.gemini/config/skills/orchestrator|.claude/skills/orchestrator"
-  "$HOME/.gemini/config/skills/paper|.claude/skills/paper"
-  "$HOME/.gemini/config/skills/pr|.claude/skills/pr"
-  "$HOME/.gemini/config/skills/project-runbook|.claude/skills/project-runbook"
-  "$HOME/.gemini/config/skills/retro|.claude/skills/retro"
-  "$HOME/.gemini/config/skills/show-me|.claude/skills/show-me"
-  "$HOME/.gemini/config/skills/transcript-to-actions|.claude/skills/transcript-to-actions"
-  "$HOME/.gemini/config/skills/wizard|.claude/skills/wizard"
-  "$HOME/.gemini/config/skills/write-in-my-voice|.claude/skills/write-in-my-voice"
-  "$HOME/.gemini/config/skills/writing-for-agents|.claude/skills/writing-for-agents"
-  "$HOME/.gemini/config/skills/ardia|$HOME/.agents/skills/ardia"
-  "$HOME/.gemini/config/skills/cua-driver|$HOME/.agents/skills/cua-driver"
-  "$HOME/.gemini/config/skills/reverse-engineer-anything|$HOME/.claude/skills/reverse-engineer-anything"
 
   "$HOME/.local/bin/claudewho|bin/claudewho"
 
   "$HOME/Library/Application Support/Code/User/settings.json|ide/vscode/settings.json"
   "$HOME/Library/Application Support/Cursor/User/settings.json|ide/cursor/settings.json"
 )
+
+# Skill directories each tool reads; every skill in .claude/skills goes to all four.
+SKILL_DIRS=(
+  "$HOME/.claude/skills"
+  "$HOME/.config/opencode/skills"
+  "$HOME/.codex/skills"
+  "$HOME/.gemini/config/skills"
+)
+
+# Skills kept outside this repo: <name>|<absolute source>|<space-separated tools>
+# Tool names: claude, opencode, codex, gemini.
+EXTERNAL_SKILLS=(
+  "ardia|$HOME/.agents/skills/ardia|codex gemini"
+  "cua-driver|$HOME/.agents/skills/cua-driver|codex gemini"
+  "reverse-engineer-anything|$HOME/.claude/skills/reverse-engineer-anything|codex opencode gemini"
+)
+
+skill_dir() {
+  case "$1" in
+    claude)   printf '%s\n' "$HOME/.claude/skills" ;;
+    opencode) printf '%s\n' "$HOME/.config/opencode/skills" ;;
+    codex)    printf '%s\n' "$HOME/.codex/skills" ;;
+    gemini)   printf '%s\n' "$HOME/.gemini/config/skills" ;;
+  esac
+}
+
+# Command directories for Claude and OpenCode; every command in .claude/commands goes to both.
+COMMAND_DIRS=(
+  "$HOME/.claude/commands"
+  "$HOME/.config/opencode/command"
+)
+
+for skill_md in "$ROOT"/.claude/skills/*/SKILL.md; do
+  [ -f "$skill_md" ] || continue
+  skill_name="$(basename "$(dirname "$skill_md")")"
+  for skill_target in "${SKILL_DIRS[@]}"; do
+    LINKS+=("$skill_target/$skill_name|.claude/skills/$skill_name")
+  done
+done
+
+for external_entry in "${EXTERNAL_SKILLS[@]}"; do
+  IFS='|' read -r external_name external_src external_tools <<< "$external_entry"
+  for external_tool in $external_tools; do
+    LINKS+=("$(skill_dir "$external_tool")/$external_name|$external_src")
+  done
+done
+
+for command_md in "$ROOT"/.claude/commands/*.md; do
+  [ -f "$command_md" ] || continue
+  command_name="$(basename "$command_md")"
+  for command_target in "${COMMAND_DIRS[@]}"; do
+    LINKS+=("$command_target/$command_name|.claude/commands/$command_name")
+  done
+done
 
 # An absolute src points outside dev-files, at a sibling repo that may not be cloned.
 resolve_src() {

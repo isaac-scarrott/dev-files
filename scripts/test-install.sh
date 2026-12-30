@@ -114,7 +114,7 @@ cp "$ROOT/scripts/gen-mcp.sh" "$fixture/scripts/"
 cp "$ROOT/mcp.manifest.json" "$fixture/"
 # Replace the sandbox link so generation cannot write through to the real repo.
 rm "$HOME/.config/opencode/opencode.json"
-printf '%s\n' '{"model":"test/model","mcp":{"servers":{"browse":{"type":"local","command":["browse"]}},"timeout":{"startup":45000}}}' > "$SANDBOX/opencode.json"
+printf '%s\n' '{"model":"test/model","mcp":{"servers":{"custom":{"type":"local","command":["browse"]}},"timeout":{"startup":45000}}}' > "$SANDBOX/opencode.json"
 ln -s "$SANDBOX/opencode.json" "$HOME/.config/opencode/opencode.json"
 printf '%s\n' 'model = "test-model"' > "$HOME/.codex/config.toml"
 mkdir -p "$HOME/git/holibob" && git -C "$HOME/git/holibob" init -q
@@ -129,9 +129,9 @@ expect "generated configs are in sync" "$check_status" "0"
 expect "OpenCode symlink preserved" "$(readlink "$HOME/.config/opencode/opencode.json")" "$SANDBOX/opencode.json"
 expect "OpenCode model preserved" "$(jq -r .model "$SANDBOX/opencode.json")" "test/model"
 expect "V2 timeout preserved" "$(jq -r .mcp.timeout.startup "$SANDBOX/opencode.json")" "45000"
-expect "all OpenCode servers rendered" "$(jq '.mcp.servers | del(.browse) | length' "$SANDBOX/opencode.json")" \
+expect "all OpenCode servers rendered" "$(jq '.mcp.servers | del(.custom) | length' "$SANDBOX/opencode.json")" \
   "$(jq '[.servers[] | select(.targets | index("opencode"))] | length' "$fixture/mcp.manifest.json")"
-expect "tool-owned OpenCode server survives" "$(jq -r '.mcp.servers.browse.command[0]' "$SANDBOX/opencode.json")" "browse"
+expect "custom OpenCode server survives" "$(jq -r '.mcp.servers["custom"].command[0]' "$SANDBOX/opencode.json")" "browse"
 expect "project-scoped server rendered into its project" "$(jq -r '.mcp.servers["datadog-mcp"].url' "$HOME/git/holibob/.opencode/opencode.json")" "https://mcp.datadoghq.eu/v1/mcp"
 expect "project-scoped server absent from global OpenCode" "$(jq -r '.mcp.servers["datadog-mcp"] // "absent"' "$SANDBOX/opencode.json")" "absent"
 expect "project config excluded from git" "$(grep -cxF '/.opencode/' "$HOME/git/holibob/.git/info/exclude")" "1"
