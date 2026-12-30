@@ -40,7 +40,7 @@ function section(jobs: readonly Lost[], at: number, sessionID: string): string {
     lines.push(`- started: ${new Date(job.startedAt).toISOString()}; lost: ${new Date(at).toISOString()}; ran about ${duration(at - job.startedAt)}`)
     lines.push(`- session: ${sessionID}${job.callID ? `; tool call: ${job.callID}` : ""}${job.messageID ? `; message: ${job.messageID}` : ""}; shell: ${job.shellID}`)
     if (job.outputExists && job.output) lines.push(`- last output (the host keeps it): ${oneLine(job.output, 400)}`)
-    lines.push(`- How to re-arm: run the same command in the same cwd, only if it is still needed. For a long watcher use \`monitor.start\`: monitors are restored after a restart, shell jobs are not.`, "")
+    lines.push(`- How to re-arm: run the same command in the same cwd, only if it is still needed.`, "")
   }
   return lines.join("\n")
 }
@@ -73,6 +73,6 @@ export function noticeText(jobs: readonly Lost[], at: number, file: string | und
     `Background shell jobs lost to a restart: ${jobs.length}.`,
     ...shown,
     ...more,
-    `${file ? `Details: ${file}. ` : ""}Re-run them if still needed; for long watchers use monitor.start, which survives restarts. Nothing was re-run automatically.`,
+    `${file ? `Details: ${file}. ` : ""}Re-run them if still needed. Nothing was re-run automatically.`,
   ].join("\n")
 }

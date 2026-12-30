@@ -6,7 +6,7 @@ When a service restart kills a background shell job, the session is told and the
 
 - Records every `shell` call that moves a job to the background (`background: true`, or a foreground command that outgrew its timeout): command, directory, start time, session, tool call.
 - After a service restart, writes `~/.local/share/opencode/shell-handoff/<sessionID>.md` for each session that lost jobs: command, cwd, start, loss time, how long it ran, ids, how to re-arm. Newest restart first, 50 KB cap, mode 0600 in a 0700 directory.
-- Queues one short notice in that session, delivered on its next turn without waking it: up to 5 jobs, then "+N more", and a pointer to the file. The notice nudges the model to re-run what is still needed, and to use `monitor.start` for long watchers because monitors are restored after a restart.
+- Queues one short notice in that session, delivered on its next turn without waking it: up to 5 jobs, then "+N more", and a pointer to the file. The notice nudges the model to re-run what is still needed.
 - Publishes one info notification (through the `notifications` hub, when installed) with an Open action to the session.
 - Says nothing on success: a job that finishes, a hot reload of the plugin, or a restart that lost nothing produces no output.
 

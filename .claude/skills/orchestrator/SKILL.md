@@ -74,7 +74,7 @@ Builders inherit whatever environment you leave them, so shaping it is orchestra
 
 ## Hand off to a merger
 
-When a merger session runs alongside you (the user-invoked `merger` skill), the PR's **baton** passes between you by message. Read [protocol/BATON.md](protocol/BATON.md) for who may touch what, [protocol/MESSAGES.md](protocol/MESSAGES.md) for the **ready-for-merge**, change-request and decision-broadcast shapes, and [protocol/LEDGER.md](protocol/LEDGER.md) for the shared state file. Find the merger from the ledger's `merger` row, not `ListAgents`. A send to that name that bounces means the row is stale: tell the owner and wait for the merger to re-announce, sending to that one session only. In short: you hold code and body until ready-for-merge, the merger holds labels, base, queue and deploy afterwards, and an owner decision heard by either of you is broadcast to both straight away.
+When a merger session runs alongside you (the user-invoked `merger` skill), the PR's **baton** passes between you by message. Read [protocol/BATON.md](protocol/BATON.md) for who may touch what, [protocol/MESSAGES.md](protocol/MESSAGES.md) for the **ready-for-merge**, change-request and decision-broadcast shapes, and [protocol/LEDGER.md](protocol/LEDGER.md) for the shared state file. Find the merger from the ledger's `merger` row, not from a list of running sessions. A send to that name that bounces means the row is stale: tell the owner and wait for the merger to re-announce, sending to that one session only. In short: you hold code and body until ready-for-merge, the merger holds labels, base, queue and deploy afterwards, and an owner decision heard by either of you is broadcast to both straight away.
 
 ## Stay safe and recoverable
 

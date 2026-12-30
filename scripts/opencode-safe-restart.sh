@@ -87,7 +87,7 @@ if (cmd === "jobs") {
 if (cmd === "wake") {
   const at = new Date().toTimeString().slice(0, 5)
   const text = `The OpenCode server restarted at ${at} and killed the background shell jobs this session had running ` +
-    "(the notices above list them). Re-run the ones still needed; monitor.start survives restarts."
+    "(the notices above list them). Re-run the ones still needed."
   for (const id of args)
     await call(`/api/session/${id}/synthetic`, { text, description: "Server restarted", delivery: "queue", resume: true })
       .then(() => console.log(`woke ${id}`), (e) => console.log(`could not wake ${id}: ${e.message}`))

@@ -116,7 +116,7 @@ test("restart (new boot id): the job is reported once, written down and cleared"
   const text = second.sent[0].text
   assert.match(text, /lost to a restart: 1\./)
   assert.match(text, /"gh stack merge --wait" \(cwd \/work\/repo, ran 49m\)/)
-  assert.match(text, /monitor\.start/)
+  assert.match(text, /Re-run them if still needed/)
   assert.ok(text.includes(second.deps.files.path("ses_a")))
   assert.ok(text.split("\n").length <= 6)
   assert.equal(store.data.has("notice/ses_a"), false, "delivered notices are not kept")
@@ -126,7 +126,7 @@ test("restart (new boot id): the job is reported once, written down and cleared"
   assert.match(file, /cwd: \/work\/repo/)
   assert.match(file, /ran about 49m/)
   assert.match(file, /session: ses_a; tool call: call_1; message: msg_1; shell: sh_1/)
-  assert.match(file, /monitor\.start/)
+  assert.match(file, /How to re-arm: run the same command/)
   assert.equal(statSync(second.deps.files.path("ses_a")).mode & 0o777, 0o600)
   assert.equal(statSync(second.dir).mode & 0o777, 0o700)
 
