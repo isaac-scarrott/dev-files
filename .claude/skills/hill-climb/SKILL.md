@@ -23,5 +23,5 @@ A **climb** is only as good as its **yardstick**: the inputs it runs on, the ans
 ## Running rounds
 
 - Each round runs in a dispatched agent with a tight brief: the one change, the frozen yardstick's paths, and the score command.
-- Score runs go through `monitor.start` (Code Mode: `await tools.monitor.start({...})`). End the turn after starting one; the monitor wakes you.
+- Start a long score run as a background command and end the turn; its exit wakes you.
 - An agent's edits count only once they're scored. If a round ends at a step limit or a crash with an unscored edit, revert it before the next round.
