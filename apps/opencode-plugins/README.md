@@ -1,9 +1,8 @@
 # OpenCode Desktop plugins
 
 Local plugins for OpenCode Desktop 2.2.5. Global registration lives in
-`../../.config/opencode/opencode.json`, which `~/.config/opencode/opencode.json` symlinks to. The committed version
-of that file still lists the deleted `sidepanel`, `sidebar-repos` and a non-existent `message-jump`; the set in use
-is only in the working copy until it is committed. Register a plugin by absolute path as its README shows.
+`../../.config/opencode/opencode.json`, which `~/.config/opencode/opencode.json` symlinks to. Register a plugin by
+absolute path as its README shows.
 
 Parts that run in the background service (server plugins, a plugin's first load of a GUI export) need the service
 restarted, not just the app: `scripts/opencode-safe-restart.sh` (waits for running sessions). Cmd+R reloads GUI parts.
