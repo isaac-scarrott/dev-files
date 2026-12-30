@@ -14,93 +14,13 @@
   },
   "model": "opus",
   "hooks": {
-    "Notification": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/isaac/git/claude-tmux/hooks/claude-tmux-hook.sh"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/isaac/git/claude-tmux/hooks/claude-tmux-hook.sh"
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/isaac/git/claude-tmux/hooks/claude-tmux-hook.sh"
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/isaac/git/claude-tmux/hooks/claude-tmux-hook.sh"
-          }
-        ]
-      }
-    ],
     "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/isaac/git/claude-tmux/hooks/claude-tmux-hook.sh"
-          }
-        ]
-      },
       {
         "hooks": [
           {
             "type": "command",
             "command": "bash /Users/isaac/.claude/skills/orchestrator/scripts/session-start.sh",
             "timeout": 15
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/isaac/git/claude-tmux/hooks/claude-tmux-hook.sh"
-          }
-        ]
-      }
-    ],
-    "StopFailure": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/isaac/git/claude-tmux/hooks/claude-tmux-hook.sh"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/Users/isaac/git/claude-tmux/hooks/claude-tmux-hook.sh"
           }
         ]
       }
